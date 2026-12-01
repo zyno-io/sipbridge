@@ -10,6 +10,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 	"github.com/emiago/sipgo/sip/portable"
 	"github.com/redis/go-redis/v9"
+	"google.golang.org/protobuf/proto"
 	pb "sipbridge/internal/controlpb"
 	"sipbridge/internal/rediscore"
 	"sipbridge/internal/selectedmessage"
@@ -31,7 +32,11 @@ func testRedisInitialClientCancel(t *testing.T, ctx context.Context, store *redi
 			t.Fatal("ringing", e)
 		}
 	}
-	command := &pb.Command{Context: input.Context, Sequence: 2, Action: &pb.Command_Cancel{Cancel: &pb.Cancel{}}}
+	request := &pb.Cancel{}
+	if !unknownTerminal {
+		request.CompletedElsewhere = proto.Bool(true)
+	}
+	command := &pb.Command{Context: input.Context, Sequence: 2, Action: &pb.Command_Cancel{Cancel: request}}
 	capture, err := captureRedisNotifyWait(command)
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +105,14 @@ func testRedisInitialClientCancel(t *testing.T, ctx context.Context, store *redi
 	facts, err := cancel.Facts()
 	if err != nil || facts.Method != sip.CANCEL || !portable.MatchRequest(origin, cancel) {
 		t.Fatal("CANCEL identity", err)
+	}
+	reasons, err := cancel.HeaderValues("Reason")
+	var wantReasons []string
+	if request.GetCompletedElsewhere() {
+		wantReasons = []string{completedElsewhereReason}
+	}
+	if err != nil || !slices.Equal(reasons, wantReasons) {
+		t.Fatalf("CANCEL Reason = %q, want %q (%v)", reasons, wantReasons, err)
 	}
 	if unknownTerminal {
 		testClientCancelUnknownTerminal(t, ctx, client, store, root, input, output, outputField, childField, parentField)

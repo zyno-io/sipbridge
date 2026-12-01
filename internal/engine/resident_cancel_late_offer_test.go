@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/emiago/sipgo/sip/portable"
+	"google.golang.org/protobuf/proto"
 	pb "sipbridge/internal/controlpb"
 )
 
@@ -38,13 +39,13 @@ func TestResidentCancelCrossedLateOfferCompletesACKThenBYE(t *testing.T) {
 	if err = <-done; err != nil {
 		t.Fatal(err)
 	}
-	cancel := &pb.Command{Context: opened.Snapshot.Context, Sequence: 2, Action: &pb.Command_Cancel{Cancel: &pb.Cancel{}}}
+	cancel := &pb.Command{Context: opened.Snapshot.Context, Sequence: 2, Action: &pb.Command_Cancel{Cancel: &pb.Cancel{CompletedElsewhere: proto.Bool(true)}}}
 	cancelled, err := e.commandResidentClient(ctx, peer, cancel, "cancel", time.Now().Add(5*time.Second))
 	if err != nil || cancelled.Certainty != pb.OperationResult_ACCEPTED {
 		t.Fatal("cancel", err)
 	}
-	if wire := <-writes; !bytes.HasPrefix(wire, []byte("CANCEL ")) {
-		t.Fatal("missing native CANCEL")
+	if wire := <-writes; !bytes.HasPrefix(wire, []byte("CANCEL ")) || !bytes.Contains(wire, []byte("Reason: "+completedElsewhereReason+"\r\n")) {
+		t.Fatal("missing native CANCEL with completed-elsewhere reason")
 	}
 	final, err := portable.BuildResponseWithHeaders(origin, 200, "OK", []byte(nativeUnwantedOffer), "remote", "sip:phone@example.test", []portable.Header{{Name: "Content-Type", Value: "application/sdp"}})
 	if err != nil {
@@ -62,6 +63,9 @@ func TestResidentCancelCrossedLateOfferCompletesACKThenBYE(t *testing.T) {
 		case wire := <-writes:
 			if !bytes.HasPrefix(wire, []byte(method+" ")) {
 				t.Fatal("wrong native cleanup order", method)
+			}
+			if bytes.Contains(wire, []byte(completedElsewhereReason)) {
+				t.Fatal("CANCEL Reason leaked into", method)
 			}
 			if method == "ACK" && (!bytes.Contains(wire, []byte("m=audio 0 RTP/AVP 0\r\n")) || !bytes.Contains(wire, []byte("m=video 0 RTP/AVP 31\r\n"))) {
 				t.Fatal("ACK did not reject media")

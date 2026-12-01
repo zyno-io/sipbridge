@@ -607,7 +607,9 @@ export interface BlfCaptureAttribution {
     nativeCallIds: string[];
 }
 
-export interface Cancel {}
+export interface Cancel {
+    completedElsewhere?: boolean | undefined;
+}
 
 /**
  * One command-time policy/route decision from the authenticated controller.
@@ -3052,12 +3054,22 @@ export const BlfCaptureAttribution: MessageFns<BlfCaptureAttribution> = {
 };
 
 export const Cancel: MessageFns<Cancel> = {
-    fromJSON(_: unknown): Cancel {
-        return {};
+    fromJSON(value: unknown): Cancel {
+        const object = isObject(value) ? value : {};
+        return {
+            completedElsewhere: isSet(object.completedElsewhere)
+                ? globalThis.Boolean(object.completedElsewhere)
+                : isSet(object.completed_elsewhere)
+                  ? globalThis.Boolean(object.completed_elsewhere)
+                  : undefined
+        };
     },
 
-    toJSON(_: Cancel): unknown {
+    toJSON(message: Cancel): unknown {
         const obj: Record<string, unknown> = {};
+        if (message.completedElsewhere !== undefined) {
+            obj.completedElsewhere = message.completedElsewhere;
+        }
         return obj;
     }
 };

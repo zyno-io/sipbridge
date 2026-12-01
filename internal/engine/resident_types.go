@@ -123,6 +123,7 @@ type residentTransaction struct {
 	wireHash                [32]byte
 	command                 *residentCommand
 	cleanup                 bool
+	cancelElsewhere         bool
 	credential              *pb.CredentialRef
 	digestAttempts          uint32
 	digestHandled           bool

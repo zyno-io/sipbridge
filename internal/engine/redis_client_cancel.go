@@ -45,7 +45,7 @@ func prepareRedisPairedClientCancel(ctx context.Context, store *rediscore.Store,
 		return out, errNativeRecord
 	}
 	now := time.Now()
-	tx, started, err := nativePairedCancel(invite, effects, now.UnixMilli())
+	tx, started, err := nativePairedCancel(invite, effects, now.UnixMilli(), parent.CancelCompletedElsewhere)
 	if err != nil || tx == nil {
 		return out, err
 	}

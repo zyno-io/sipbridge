@@ -174,7 +174,7 @@ func (e *ResidentMemory) residentInviteResponseLocked(c *residentContext, tx *re
 		if len(ackEffects) != 0 {
 			err = errors.New("mixed ACK and paired CANCEL")
 		} else {
-			writes, err = e.residentPairedCancelLocked(c, tx, txEffects, now.Add(2*time.Second))
+			writes, err = e.residentPairedCancelLocked(c, tx, txEffects, now.Add(2*time.Second), tx.cancelElsewhere)
 		}
 	} else {
 		writes, err = e.stageResidentOutputsLocked(c, tx, effects, nil, tx.command.operation, now.Add(2*time.Second))

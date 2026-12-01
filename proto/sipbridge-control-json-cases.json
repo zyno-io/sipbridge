@@ -40,6 +40,16 @@
         "json": "{\"correlationId\":\"case\",\"command\":{\"sequence\":\"0\",\"cancel\":{}}}"
     },
     {
+        "name": "cancel completed elsewhere",
+        "valid": true,
+        "json": "{\"correlationId\":\"case\",\"command\":{\"sequence\":\"2\",\"cancel\":{\"completedElsewhere\":true}}}"
+    },
+    {
+        "name": "invalid cancel hint type",
+        "valid": false,
+        "json": "{\"correlationId\":\"case\",\"command\":{\"sequence\":\"2\",\"cancel\":{\"completedElsewhere\":\"true\"}}}"
+    },
+    {
         "name": "map values and repeated messages",
         "valid": true,
         "json": "{\"correlationId\":\"case\",\"ingress\":{\"message\":{\"headers\":[{\"name\":\"X-Test\",\"value\":\"ok\"}],\"addresses\":{\"to\":{\"values\":[{\"uri\":\"sip:a@test\",\"params\":{\"tag\":\"abc\",\"__proto__\":\"safe\"}}]}}}}}"

@@ -939,6 +939,13 @@ entire call/transaction to finish. Initial INVITE UAC acceptance precedes eventu
 SIP answer; asynchronous events retain their handles. In-dialog/standalone commands await final results within their
 command budget, with public AD BYE known-written acceptance described below.
 
+Serving peers may negotiate `sip.cancel-completed-elsewhere.v1`. A controller
+with this capability may set `Cancel.completed_elsewhere` to request
+`Reason: SIP;cause=200;text="Call completed elsewhere"` on the paired SIP CANCEL.
+Without the capability the controller sends the ordinary empty Cancel command.
+The hint affects only the pending INVITE's CANCEL. Admission, timers,
+final-response handling, and late-answer cleanup follow the normal rules.
+
 Each context has a monotonic observation revision. Events carry it; snapshots
 report the current native phase, identity, pending request handles, initial-answer
 ACK state, accepted target/lease, terminal state and latest command outcome as

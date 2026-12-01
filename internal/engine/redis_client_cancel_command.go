@@ -190,6 +190,9 @@ func publishRedisClientCancel(ctx context.Context, store *rediscore.Store, key [
 	if err != nil {
 		return nil, err
 	}
+	if !tx.Cancelled && command.GetCancel().GetCompletedElsewhere() {
+		parent.Metadata.CancelCompletedElsewhere = true
+	}
 	parentRecord, err := buildPrivateProcedureRecord(next, parent.Refs, parent.Metadata)
 	if err != nil {
 		return nil, err

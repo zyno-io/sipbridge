@@ -22,6 +22,7 @@ const Subprotocol = "sipbridge.control.json.v1"
 const ServingMinor = 1
 const MaxEnvelope = 1024 * 1024
 const LocalChallengeCapability = "sip.local-challenge.v1"
+const CancelCompletedElsewhereCapability = "sip.cancel-completed-elsewhere.v1"
 
 var reference = regexp.MustCompile(`^[A-Za-z0-9_.:@+\-]{1,96}$`)
 
@@ -110,7 +111,7 @@ func NewServer(cfg Config) (*Server, error) {
 			baseline = append(baseline, DialogSocketCapability, DialogSocketResumeCapability, ControlAttachmentCapability)
 		}
 		for _, capability := range cfg.Capabilities {
-			if capability != LocalChallengeCapability && capability != ReinviteAckCapability {
+			if capability != LocalChallengeCapability && capability != ReinviteAckCapability && capability != CancelCompletedElsewhereCapability {
 				return nil, errors.New("only optional capabilities may be configured for serving")
 			}
 		}
@@ -802,6 +803,9 @@ func (p *session) handle(e *pb.Envelope) bool {
 		return true
 	default:
 		if !slices.Contains(p.capabilities, "sip.v1") {
+			return false
+		}
+		if e.GetCommand().GetCancel().GetCompletedElsewhere() && !slices.Contains(p.capabilities, CancelCompletedElsewhereCapability) {
 			return false
 		}
 		direct := slices.Contains(p.capabilities, RequestDecisionCapability)

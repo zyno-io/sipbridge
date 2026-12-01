@@ -52,6 +52,7 @@ message Procedure {
   string root = 30;
   uint32 ack_emissions = 31;
   SuccessfulAck successful_ack = 32;
+  bool cancel_completed_elsewhere = 33;
 }
 message SuccessfulAck {
   string final_response = 1; string ack = 2;

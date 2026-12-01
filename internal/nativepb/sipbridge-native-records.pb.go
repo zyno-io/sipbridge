@@ -342,6 +342,7 @@ type Procedure struct {
 	Root                             string                         `protobuf:"bytes,30,opt,name=root,proto3" json:"root,omitempty"`
 	AckEmissions                     uint32                         `protobuf:"varint,31,opt,name=ack_emissions,json=ackEmissions,proto3" json:"ack_emissions,omitempty"`
 	SuccessfulAck                    *SuccessfulAck                 `protobuf:"bytes,32,opt,name=successful_ack,json=successfulAck,proto3" json:"successful_ack,omitempty"`
+	CancelCompletedElsewhere         bool                           `protobuf:"varint,33,opt,name=cancel_completed_elsewhere,json=cancelCompletedElsewhere,proto3" json:"cancel_completed_elsewhere,omitempty"`
 	unknownFields                    protoimpl.UnknownFields
 	sizeCache                        protoimpl.SizeCache
 }
@@ -591,6 +592,13 @@ func (x *Procedure) GetSuccessfulAck() *SuccessfulAck {
 		return x.SuccessfulAck
 	}
 	return nil
+}
+
+func (x *Procedure) GetCancelCompletedElsewhere() bool {
+	if x != nil {
+		return x.CancelCompletedElsewhere
+	}
+	return false
 }
 
 type SuccessfulAck struct {
@@ -1447,7 +1455,7 @@ const file_sipbridge_native_records_proto_rawDesc = "" +
 	"\x12initial_procedures\x18\x1c \x03(\tR\x11initialProcedures\x12\x18\n" +
 	"\adialogs\x18\x1d \x03(\tR\adialogs\x123\n" +
 	"\x15noninitial_procedures\x18\x1e \x03(\tR\x14noninitialProcedures\x12$\n" +
-	"\x0enative_call_id\x18\x1f \x01(\tR\fnativeCallId\"\xbc\n" +
+	"\x0enative_call_id\x18\x1f \x01(\tR\fnativeCallId\"\xfa\n" +
 	"\n" +
 	"\tProcedure\x12A\n" +
 	"\x06native\x18\x01 \x01(\v2).sipbridge.storage.v1.PortableTransactionR\x06native\x12\x16\n" +
@@ -1486,7 +1494,8 @@ const file_sipbridge_native_records_proto_rawDesc = "" +
 	"\x06events\x18\x1d \x03(\tR\x06events\x12\x12\n" +
 	"\x04root\x18\x1e \x01(\tR\x04root\x12#\n" +
 	"\rack_emissions\x18\x1f \x01(\rR\fackEmissions\x12I\n" +
-	"\x0esuccessful_ack\x18  \x01(\v2\".sipbridge.native.v1.SuccessfulAckR\rsuccessfulAck\"\xb8\x01\n" +
+	"\x0esuccessful_ack\x18  \x01(\v2\".sipbridge.native.v1.SuccessfulAckR\rsuccessfulAck\x12<\n" +
+	"\x1acancel_completed_elsewhere\x18! \x01(\bR\x18cancelCompletedElsewhere\"\xb8\x01\n" +
 	"\rSuccessfulAck\x12%\n" +
 	"\x0efinal_response\x18\x01 \x01(\tR\rfinalResponse\x12\x10\n" +
 	"\x03ack\x18\x02 \x01(\tR\x03ack\x121\n" +

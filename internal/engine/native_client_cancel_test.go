@@ -32,7 +32,7 @@ func TestNativePairedCancelDefersUntilProvisional(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	child, started, err := nativePairedCancel(proceeding, effects, 1200)
+	child, started, err := nativePairedCancel(proceeding, effects, 1200, false)
 	if err != nil || child == nil || child.Family != portable.NonInviteClient || !proceeding.CancelSent || !proceeding.Timers[portable.TimerCancel].Active || !child.Timers[portable.TimerF].Active {
 		t.Fatal("paired CANCEL was not started", err)
 	}

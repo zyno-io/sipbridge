@@ -1004,6 +1004,13 @@ native bytes and original retirement/quota, independently of provisional branch 
 An already-ended successful branch replays ACK without recancelling or allocating BYE.
 Pending ACK wire capacity survives separately from live-dialog count.
 
+Memory and Redis retain the completed-elsewhere flag on the INVITE procedure at
+the first cancellation decision, including before a provisional response arrives.
+When the native reducer emits a paired CANCEL, its retained request includes the
+fixed Reason header if that flag was set. Retransmissions use the same bytes.
+The flag is bounded by the original INVITE's lifetime and leaves the INVITE wire
+and any late-answer ACK and BYE untouched.
+
 A local re-INVITE that times out after a proven write completes with a zero SIP
 status and no peer response. It does not end the established dialog. If the
 write is uncertain, the timer does not make the write certain.

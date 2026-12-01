@@ -4063,9 +4063,10 @@ func (x *BlfCaptureAttribution) GetNativeCallIds() []string {
 }
 
 type Cancel struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	CompletedElsewhere *bool                  `protobuf:"varint,1,opt,name=completed_elsewhere,json=completedElsewhere,proto3,oneof" json:"completed_elsewhere,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Cancel) Reset() {
@@ -4096,6 +4097,13 @@ func (x *Cancel) ProtoReflect() protoreflect.Message {
 // Deprecated: Use Cancel.ProtoReflect.Descriptor instead.
 func (*Cancel) Descriptor() ([]byte, []int) {
 	return file_sipbridge_control_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *Cancel) GetCompletedElsewhere() bool {
+	if x != nil && x.CompletedElsewhere != nil {
+		return *x.CompletedElsewhere
+	}
+	return false
 }
 
 // One command-time policy/route decision from the authenticated controller.
@@ -5889,8 +5897,10 @@ const file_sipbridge_control_proto_rawDesc = "" +
 	"\x15BlfCaptureAttribution\x12\x1f\n" +
 	"\vdelivery_id\x18\x01 \x01(\tR\n" +
 	"deliveryId\x12&\n" +
-	"\x0fnative_call_ids\x18\x02 \x03(\tR\rnativeCallIds\"\b\n" +
-	"\x06Cancel\"\x80\x03\n" +
+	"\x0fnative_call_ids\x18\x02 \x03(\tR\rnativeCallIds\"V\n" +
+	"\x06Cancel\x124\n" +
+	"\x13completed_elsewhere\x18\x01 \x01(\bH\x00R\x12completedElsewhere\x88\x01\x01B\x16\n" +
+	"\x14_completed_elsewhere\"\x80\x03\n" +
 	"\x10CommandAdmission\x12'\n" +
 	"\x0fdirectory_epoch\x18\x01 \x01(\tR\x0edirectoryEpoch\x12\"\n" +
 	"\rexpires_at_ms\x18\x02 \x01(\x04R\vexpiresAtMs\x12B\n" +
@@ -6310,6 +6320,7 @@ func file_sipbridge_control_proto_init() {
 	}
 	file_sipbridge_control_proto_msgTypes[28].OneofWrappers = []any{}
 	file_sipbridge_control_proto_msgTypes[35].OneofWrappers = []any{}
+	file_sipbridge_control_proto_msgTypes[38].OneofWrappers = []any{}
 	file_sipbridge_control_proto_msgTypes[41].OneofWrappers = []any{
 		(*Command_Respond)(nil),
 		(*Command_OpenUac)(nil),

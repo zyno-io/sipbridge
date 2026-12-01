@@ -939,11 +939,10 @@ entire call/transaction to finish. Initial INVITE UAC acceptance precedes eventu
 SIP answer; asynchronous events retain their handles. In-dialog/standalone commands await final results within their
 command budget, with public AD BYE known-written acceptance described below.
 
-Serving peers may negotiate `sip.cancel-completed-elsewhere.v1`. A controller
-with this capability may set `Cancel.completed_elsewhere` to request
+On the existing Cancel command, a controller may set `Cancel.completed_elsewhere` to request
 `Reason: SIP;cause=200;text="Call completed elsewhere"` on the paired SIP CANCEL.
-Without the capability the controller sends the ordinary empty Cancel command.
-The hint affects only the pending INVITE's CANCEL. Admission, timers,
+Older peers ignore this optional field and send a plain CANCEL. The hint
+affects only the pending INVITE's CANCEL. Admission, timers,
 final-response handling, and late-answer cleanup follow the normal rules.
 
 Each context has a monotonic observation revision. Events carry it; snapshots
@@ -1077,7 +1076,8 @@ The serving control contract is major `1`, minor `1`. Serving peers must
 select that version and may negotiate optional capabilities. The standalone
 session and checkpoint fixtures use their own minor `0` contract; serving
 processes reject it. Strict JSON decoding ignores unknown optional fields; semantic checks refuse unknown
-operations and unknown enum values. Optional behavior requires its negotiated capability.
+operations and unknown enum values. Features defined as capabilities require negotiation.
+Best-effort fields documented as safe to ignore can be sent to any serving peer.
 Protobuf declarations, field numbers, generated codecs and the schema receipt
 define wire compatibility; section 3 specifies the only supported JSON framing.
 

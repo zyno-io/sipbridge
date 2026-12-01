@@ -1128,7 +1128,12 @@ export const SIPBRIDGE_JSON_MESSAGES: Record<string, JsonMessage> = {
         oneofs: []
     },
     '.sipbridge.control.v1.Cancel': {
-        fields: {},
+        fields: {
+            completedElsewhere: {
+                kind: 'boolean',
+                alias: 'completed_elsewhere'
+            }
+        },
         oneofs: []
     },
     '.sipbridge.control.v1.CommandAdmission': {

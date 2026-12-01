@@ -161,7 +161,7 @@ func completeRedisApplicationInviteResponse(ctx context.Context, store *rediscor
 			if e != nil {
 				return true, e
 			}
-			paired, e = prepareRedisPairedClientCancel(ctx, store, selected.Identity, view.Revision, view.Timer, current, selected.Record, parent, next, txEffects, key, deadline)
+			paired, e = prepareRedisPairedClientCancel(ctx, store, selected.Identity, view.Revision, view.Timer, current, selected.Record, parent, next, txEffects, key, deadline, false)
 			if e != nil {
 				return true, e
 			}

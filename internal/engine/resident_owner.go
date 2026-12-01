@@ -118,7 +118,7 @@ func (e *ResidentMemory) loseResidentCapability(c *residentContext, key string, 
 	var writes []*pb.FlowWrite
 	for _, tx := range c.transactions {
 		if tx.native.Family == portable.InviteClient && !tx.native.Cancelled && (tx.native.Phase == portable.Calling || tx.native.Phase == portable.Proceeding) {
-			staged, err := e.residentCancelInviteLocked(c, tx, time.Now().Add(2*time.Second))
+			staged, err := e.residentCancelInviteLocked(c, tx, time.Now().Add(2*time.Second), false)
 			if err == nil {
 				writes = append(writes, staged...)
 			}

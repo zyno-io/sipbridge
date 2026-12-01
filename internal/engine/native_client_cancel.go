@@ -7,10 +7,12 @@ import (
 	"github.com/emiago/sipgo/sip/portable"
 )
 
+const completedElsewhereReason = `SIP;cause=200;text="Call completed elsewhere"`
+
 // nativePairedCancel starts only the actual SDK-emitted paired CANCEL. A
 // RequestCancel during Calling deliberately produces no child until a later
 // provisional response moves the INVITE to Proceeding.
-func nativePairedCancel(invite portable.Transaction, effects []portable.Effect, nowMS int64) (*portable.Transaction, []portable.Effect, error) {
+func nativePairedCancel(invite portable.Transaction, effects []portable.Effect, nowMS int64, completedElsewhere bool) (*portable.Transaction, []portable.Effect, error) {
 	if invite.Version != portable.Version || invite.Family != portable.InviteClient || nowMS <= 0 {
 		return nil, nil, errors.New("INVITE client cancellation required")
 	}
@@ -33,6 +35,18 @@ func nativePairedCancel(invite portable.Transaction, effects []portable.Effect, 
 	if err != nil || !facts.IsRequest || facts.Method != sip.CANCEL || !portable.MatchRequest(invite.Origin, *message) {
 		return nil, nil, errors.New("paired CANCEL origin mismatch")
 	}
+	if completedElsewhere {
+		parsed, err := sip.ParseMessage(message.WireBytes())
+		if err != nil {
+			return nil, nil, err
+		}
+		parsed.AppendHeader(sip.NewHeader("Reason", completedElsewhereReason))
+		withReason, err := portable.FreezeMessage([]byte(parsed.String()), parsed, message.Transport(), message.Source(), message.Destination())
+		if err != nil {
+			return nil, nil, err
+		}
+		message = &withReason
+	}
 	tx, err := portable.NewTransaction(portable.NonInviteClient, *message, portable.DefaultTimers(), "")
 	if err != nil {
 		return nil, nil, err
@@ -52,7 +66,7 @@ func nativeRequestClientCancel(invite portable.Transaction, nowMS int64) (portab
 	if err != nil {
 		return invite, nil, nil, nil, err
 	}
-	cancel, started, err := nativePairedCancel(next, effects, nowMS)
+	cancel, started, err := nativePairedCancel(next, effects, nowMS, false)
 	if err != nil {
 		return invite, nil, nil, nil, err
 	}

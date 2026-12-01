@@ -13,8 +13,8 @@ import (
 // effect; it starts the paired native CANCEL under the INVITE's existing
 // completion budget. The caller publishes the INVITE candidate immediately
 // after this helper returns and must not perform another fallible stage.
-func (e *ResidentMemory) residentPairedCancelLocked(c *residentContext, invite *residentTransaction, effects []portable.Effect, deadline time.Time) ([]*pb.FlowWrite, error) {
-	next, started, err := nativePairedCancel(invite.native, effects, time.Now().UnixMilli())
+func (e *ResidentMemory) residentPairedCancelLocked(c *residentContext, invite *residentTransaction, effects []portable.Effect, deadline time.Time, completedElsewhere bool) ([]*pb.FlowWrite, error) {
+	next, started, err := nativePairedCancel(invite.native, effects, time.Now().UnixMilli(), completedElsewhere)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func (e *ResidentMemory) residentPairedCancelLocked(c *residentContext, invite *
 
 // residentCancelInviteLocked is also used by owner-loss cleanup. It never
 // performs IO while holding the context lock.
-func (e *ResidentMemory) residentCancelInviteLocked(c *residentContext, invite *residentTransaction, deadline time.Time) ([]*pb.FlowWrite, error) {
+func (e *ResidentMemory) residentCancelInviteLocked(c *residentContext, invite *residentTransaction, deadline time.Time, completedElsewhere bool) ([]*pb.FlowWrite, error) {
 	next, effects, err := portable.StepTransaction(invite.native, portable.Input{Kind: portable.RequestCancel, Now: time.Now().UnixMilli()})
 	if err != nil {
 		return nil, err
@@ -62,12 +62,16 @@ func (e *ResidentMemory) residentCancelInviteLocked(c *residentContext, invite *
 	if err != nil {
 		return nil, err
 	}
-	writes, err := e.residentPairedCancelLocked(c, invite, effects, deadline)
+	if invite.native.Cancelled {
+		completedElsewhere = invite.cancelElsewhere
+	}
+	writes, err := e.residentPairedCancelLocked(c, invite, effects, deadline, completedElsewhere)
 	if err != nil {
 		e.rollbackResidentClientGrowth(c, growth)
 		return nil, err
 	}
 	invite.native = next
+	invite.cancelElsewhere = completedElsewhere
 	invite.charged += delta
 	e.commitResidentClientGrowth(c, growth, &invite.borrowed)
 	_ = e.scheduleResidentTransactionLocked(c, invite, effects)

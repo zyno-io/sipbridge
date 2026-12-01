@@ -417,15 +417,33 @@ func testRedisNativeInitialInviteJSONDecisionAndRespond(t *testing.T, crossWorke
 		}
 		return nil
 	}
-	udpBefore, err := store.ObserveContext(ctx, udpID, udpIncarnation, "r:procedure-"+udpRequestID)
-	if err != nil {
-		t.Fatal(err)
+	// Timer G can retransmit before the exact physical write is acknowledged
+	// in Redis. Arrival-triggered replay requires that persisted witness.
+	udpProcedure := "r:procedure-" + udpRequestID
+	var udpBefore *rediscore.ObservedContext
+	for {
+		udpBefore, err = store.ObserveContext(ctx, udpID, udpIncarnation, udpProcedure)
+		if err != nil {
+			t.Fatal(err)
+		}
+		procedure, err := readPrivateProcedureRecord(udpBefore.View.Records[udpProcedure])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if procedure.FinalResponseWrittenAcknowledged {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("UDP final write acknowledgement was not persisted")
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
 	if handled, duplicateErr := e.TryNativeCompletionParsed(ctx, udpFlow, &pb.SipMessage{Wire: udpMessage.WireBytes()}, nil, udpMessage); duplicateErr != nil || !handled || duplicateWrites != 1 {
 		t.Fatal("positively written UDP final was not replayed exactly once", duplicateErr, duplicateWrites)
 	}
-	udpAfter, err := store.ObserveContext(ctx, udpID, udpIncarnation, "r:procedure-"+udpRequestID)
-	if err != nil || udpBefore.View.Revision != udpAfter.View.Revision || !bytes.Equal(udpBefore.View.Records["r:procedure-"+udpRequestID], udpAfter.View.Records["r:procedure-"+udpRequestID]) {
+	udpAfter, err := store.ObserveContext(ctx, udpID, udpIncarnation, udpProcedure)
+	if err != nil || udpBefore.View.Revision != udpAfter.View.Revision || !bytes.Equal(udpBefore.View.Records[udpProcedure], udpAfter.View.Records[udpProcedure]) {
 		t.Fatal("UDP replay changed its original native lifetime", err)
 	}
 	negativeACK, err := portable.BuildNon2xxACK(udpMessage, portable.RestoreMessage(udpFinal, "udp", "", ""))

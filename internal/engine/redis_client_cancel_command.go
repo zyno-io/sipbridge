@@ -190,11 +190,20 @@ func publishRedisClientCancel(ctx context.Context, store *rediscore.Store, key [
 	if err != nil {
 		return nil, err
 	}
+	completedElsewhere := !current.Answered && !tx.Cancelled && command.GetCancel().GetCompletedElsewhere()
+	var cancelHint *rediscore.InviteCancelHint
+	if timer := tx.Timers[portable.TimerB]; completedElsewhere && tx.Phase == portable.Calling && timer.Active {
+		id, e := redisClientCancelID(key, current, tx.Key)
+		if e != nil {
+			return nil, e
+		}
+		cancelHint = &rediscore.InviteCancelHint{ID: id, ExpiresAt: time.UnixMilli(timer.At)}
+	}
 	parentRecord, err := buildPrivateProcedureRecord(next, parent.Refs, parent.Metadata)
 	if err != nil {
 		return nil, err
 	}
-	child, err := prepareRedisPairedClientCancel(ctx, store, selected.Identity, selected.View.Revision, selected.View.Timer, current, parentField, parentRecord, next, effects, key, deadline)
+	child, err := prepareRedisPairedClientCancel(ctx, store, selected.Identity, selected.View.Revision, selected.View.Timer, current, parentField, parentRecord, next, effects, key, deadline, completedElsewhere)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +295,7 @@ func publishRedisClientCancel(ctx context.Context, store *rediscore.Store, key [
 	if command.Admission != nil {
 		until = minTime(until, time.UnixMilli(int64(command.Admission.ExpiresAtMs)))
 	}
-	publication := rediscore.Publication{Identity: selected.Identity, Revision: selected.View.Revision, Deadline: until, Application: &lease, SpendReservation: true, Changes: changes, NewOutputs: child.outputs, Selectors: child.selectors}
+	publication := rediscore.Publication{Identity: selected.Identity, Revision: selected.View.Revision, Deadline: until, Application: &lease, SpendReservation: true, Changes: changes, NewOutputs: child.outputs, Selectors: child.selectors, InviteCancelHint: cancelHint}
 	if len(timers) != 0 {
 		publication.Timers = &rediscore.TimerMutation{Expected: selected.View.Timer, Target: target, Changes: timers}
 	}

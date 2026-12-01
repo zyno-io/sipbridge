@@ -10,6 +10,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 	"github.com/emiago/sipgo/sip/portable"
 	"github.com/redis/go-redis/v9"
+	"google.golang.org/protobuf/proto"
 	pb "sipbridge/internal/controlpb"
 	"sipbridge/internal/rediscore"
 	"sipbridge/internal/selectedmessage"
@@ -31,7 +32,11 @@ func testRedisInitialClientCancel(t *testing.T, ctx context.Context, store *redi
 			t.Fatal("ringing", e)
 		}
 	}
-	command := &pb.Command{Context: input.Context, Sequence: 2, Action: &pb.Command_Cancel{Cancel: &pb.Cancel{}}}
+	request := &pb.Cancel{}
+	if !unknownTerminal {
+		request.CompletedElsewhere = proto.Bool(true)
+	}
+	command := &pb.Command{Context: input.Context, Sequence: 2, Action: &pb.Command_Cancel{Cancel: request}}
 	capture, err := captureRedisNotifyWait(command)
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +56,20 @@ func testRedisInitialClientCancel(t *testing.T, ctx context.Context, store *redi
 	parent, err := readPrivateProcedureRecord(selected.View.Records[parentField])
 	if err != nil || !parent.Native.Cancelled {
 		t.Fatal("cancel flag", err)
+	}
+	cancelID, err := redisClientCancelID(input.Key, current, parent.Native.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.HasInviteCancelHint(ctx, cancelID); got != (!proceeding && request.GetCompletedElsewhere()) {
+		t.Fatalf("deferred CANCEL hint = %v", got)
+	}
+	if !proceeding && request.GetCompletedElsewhere() {
+		ttl, e := client.PTTL(ctx, root+"core:cancel-hint:"+cancelID).Result()
+		timerB := parent.Native.Timers.Values[string(portable.TimerB)]
+		if e != nil || ttl <= 0 || timerB == nil || ttl > time.Until(time.UnixMilli(timerB.At))+time.Second {
+			t.Fatalf("deferred CANCEL hint lifetime = %v (%v)", ttl, e)
+		}
 	}
 	if !proceeding {
 		if parent.Native.CancelSent || len(current.NoninitialProcedures) != 0 {
@@ -100,6 +119,14 @@ func testRedisInitialClientCancel(t *testing.T, ctx context.Context, store *redi
 	facts, err := cancel.Facts()
 	if err != nil || facts.Method != sip.CANCEL || !portable.MatchRequest(origin, cancel) {
 		t.Fatal("CANCEL identity", err)
+	}
+	reasons, err := cancel.HeaderValues("Reason")
+	var wantReasons []string
+	if request.GetCompletedElsewhere() {
+		wantReasons = []string{completedElsewhereReason}
+	}
+	if err != nil || !slices.Equal(reasons, wantReasons) {
+		t.Fatalf("CANCEL Reason = %q, want %q (%v)", reasons, wantReasons, err)
 	}
 	if unknownTerminal {
 		testClientCancelUnknownTerminal(t, ctx, client, store, root, input, output, outputField, childField, parentField)

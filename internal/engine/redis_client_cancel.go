@@ -39,13 +39,13 @@ type redisPairedClientCancel struct {
 // emitted by RequestCancel or by the subsequent provisional response. Its
 // deterministic identity lets the INVITE retain its admitted credit until
 // this child's own output and transaction duties are closed.
-func prepareRedisPairedClientCancel(ctx context.Context, store *rediscore.Store, identity rediscore.Identity, revision uint64, assignment rediscore.TimerAssignment, current *nativepb.Context, parentField string, parent *nativepb.Procedure, invite portable.Transaction, effects []portable.Effect, key []byte, deadline time.Time) (redisPairedClientCancel, error) {
+func prepareRedisPairedClientCancel(ctx context.Context, store *rediscore.Store, identity rediscore.Identity, revision uint64, assignment rediscore.TimerAssignment, current *nativepb.Context, parentField string, parent *nativepb.Procedure, invite portable.Transaction, effects []portable.Effect, key []byte, deadline time.Time, completedElsewhere bool) (redisPairedClientCancel, error) {
 	var out redisPairedClientCancel
 	if store == nil || current == nil || current.Context == nil || current.Context.State == nil || current.Context.State.Authority == nil || parent == nil || !slices.Contains(current.InitialProcedures, parentField) && !slices.Contains(current.NoninitialProcedures, parentField) || parent.Native == nil || parent.Native.Family != string(portable.InviteClient) || parent.Native.Key != invite.Key || !validPolicyFlow(parent.Flow) || len(key) < 32 || len(key) > 1024 || !time.Now().Before(deadline) {
 		return out, errNativeRecord
 	}
 	now := time.Now()
-	tx, started, err := nativePairedCancel(invite, effects, now.UnixMilli())
+	tx, started, err := nativePairedCancel(invite, effects, now.UnixMilli(), completedElsewhere)
 	if err != nil || tx == nil {
 		return out, err
 	}

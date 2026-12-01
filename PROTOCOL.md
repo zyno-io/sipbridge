@@ -942,7 +942,7 @@ command budget, with public AD BYE known-written acceptance described below.
 On the existing Cancel command, a controller may set `Cancel.completed_elsewhere` to request
 `Reason: SIP;cause=200;text="Call completed elsewhere"` on the paired SIP CANCEL.
 Older peers ignore this optional field and send a plain CANCEL. The hint
-affects only the pending INVITE's CANCEL. Admission, timers,
+affects only a pending initial INVITE's CANCEL. Admission, timers,
 final-response handling, and late-answer cleanup follow the normal rules.
 
 Each context has a monotonic observation revision. Events carry it; snapshots

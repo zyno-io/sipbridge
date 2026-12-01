@@ -6,6 +6,7 @@ package rediscore
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -106,6 +107,23 @@ func recordField(field string) bool {
 
 func (s *Store) profileKey() string          { return s.root + "core:profile" }
 func (s *Store) contextKey(id string) string { return s.root + "core:context:" + id }
+
+func validInviteCancelHintID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	_, err := hex.DecodeString(id)
+	return err == nil && strings.ToLower(id) == id
+}
+
+// Missing Redis evidence leaves the existing cancellation decision valid.
+func (s *Store) HasInviteCancelHint(ctx context.Context, id string) bool {
+	if !validInviteCancelHintID(id) {
+		return false
+	}
+	found, err := s.client.Exists(ctx, s.root+"core:cancel-hint:"+id).Result()
+	return err == nil && found == 1
+}
 
 // View owns only the selected raw private-protobuf records. Missing selected
 // fields are nil; a present zero-length record is non-nil. No SIP or JSON codec
@@ -276,6 +294,11 @@ type Change struct {
 	Delete bool
 }
 
+type InviteCancelHint struct {
+	ID        string
+	ExpiresAt time.Time
+}
+
 // Publication is an atomic selected-record publication. Create requires revision
 // zero and a fresh non-reused identity. Later revisions are compared exactly as
 // decimal strings, including values beyond Lua's integer precision.
@@ -313,6 +336,8 @@ type Publication struct {
 	ResultHint *ResultHint
 	// UDPHint is an optional authority-free signal for the exact changed procedure.
 	UDPHint *UDPHint
+	// InviteCancelHint expires at the pending initial INVITE's original Timer B.
+	InviteCancelHint *InviteCancelHint
 }
 
 func (s *Store) Commit(ctx context.Context, p Publication) (uint64, error) {
@@ -498,7 +523,15 @@ func (s *Store) Commit(ctx context.Context, p Publication) (uint64, error) {
 		}
 		udpWorker = p.UDPHint.Worker
 	}
-	args = append(args, targetAttachment, admission.Instance, string(admission.Class), admission.Source, mode, targetOwner, targetTerm, spend, terminal, p.CreditDelta, s.namespaceContexts, s.namespaceBytes, resultField, hint, udpWorker, udpHint, s.primary)
+	cancelHintID, cancelHintExpiry := "", ""
+	if hint := p.InviteCancelHint; hint != nil {
+		expires := hint.ExpiresAt.UnixMilli()
+		if p.Create || p.Terminal || p.Application == nil || !validInviteCancelHintID(hint.ID) || expires <= 0 || expires > maxExactInteger {
+			return 0, ErrConflict
+		}
+		cancelHintID, cancelHintExpiry = hint.ID, strconv.FormatInt(expires, 10)
+	}
+	args = append(args, cancelHintID, cancelHintExpiry, targetAttachment, admission.Instance, string(admission.Class), admission.Source, mode, targetOwner, targetTerm, spend, terminal, p.CreditDelta, s.namespaceContexts, s.namespaceBytes, resultField, hint, udpWorker, udpHint, s.primary)
 	result, err := commitScript.Run(ctx, s.client, keys, args...).Slice()
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrUnknown, err)
@@ -679,7 +712,7 @@ local timerBase=outputBase+16*outputCount; local hasTimers=ARGV[timerBase]
 if hasTimers~='0' and hasTimers~='1' then return fail('CORRUPT') end
 local timerCount=hasTimers=='1' and number(ARGV[timerBase+8]) or 0
 if not timerCount or timerCount>128 or (hasTimers=='1' and timerCount==0) or #KEYS~=4+outputCount+(hasTimers=='1' and 6 or 0) then return fail('CORRUPT') end
-local selectorBase=timerBase+(hasTimers=='1' and 9+3*timerCount or 1);local selectorCount=number(ARGV[selectorBase]);if not selectorCount or selectorCount>128 or #ARGV~=selectorBase+3*selectorCount+17 then return fail('CORRUPT') end
+local selectorBase=timerBase+(hasTimers=='1' and 9+3*timerCount or 1);local selectorCount=number(ARGV[selectorBase]);if not selectorCount or selectorCount>128 or #ARGV~=selectorBase+3*selectorCount+19 then return fail('CORRUPT') end
 local clock=redis.call('TIME'); local now=tonumber(clock[1])*1000+math.floor(tonumber(clock[2])/1000)
 if deadline<=now then return fail('EXPIRED') end
 local total=number(v[5]); local seen={}; local pending={}; local inputBytes=0
@@ -815,6 +848,15 @@ if udpWorker~='' and not redis.acl_check_cmd('PUBLISH',udpChannel,udpHint) then 
 local ns;ns,problem=nsPlan(KEYS[#KEYS],KEYS[2],creating,terminal,ARGV[2],nextOwner,nextTerm,next,total,reserved,indexes,number(ARGV[#ARGV-6]),number(ARGV[#ARGV-5]),spend=='1',creditDelta,false,maximum,ARGV[#ARGV-15],ARGV[#ARGV-14],ARGV[#ARGV-13]);if problem then return refuse(problem,'namespace') end
 if total+number(ns.reserved)>maximum then return fail('CAPACITY') end
 if not redis.acl_check_cmd('HSET',KEYS[2],'incarnation',ARGV[2],'owner',nextOwner,'term',nextTerm,'revision',next,'bytes',string.format('%.0f',total),'reserved',ns.reserved) then return refuse('AUTHORITY','context-acl') end
+local cancelHintID=ARGV[#ARGV-18];local cancelHintExpiry=ARGV[#ARGV-17]
+if cancelHintID~='' then
+ local expires=number(cancelHintExpiry)
+ if #cancelHintID~=32 or not string.match(cancelHintID,'^[0-9a-f]+$') or not expires or creating or terminal or bindingMode~='guard' then return fail('CORRUPT') end
+ local hintKey=root..'core:cancel-hint:'..cancelHintID
+ if expires>now and expires<=now+60000 and redis.acl_check_cmd('SET',hintKey,'1','PXAT',cancelHintExpiry,'NX') then
+  redis.pcall('SET',hintKey,'1','PXAT',cancelHintExpiry,'NX')
+ end
+elseif cancelHintExpiry~='' then return fail('CORRUPT') end
 for i=1,count do local pos=11+(i-1)*3; if ARGV[pos+1]=='set' then redis.call('HSET',KEYS[2],ARGV[pos],ARGV[pos+2]) else redis.call('HDEL',KEYS[2],ARGV[pos]) end end
 for field,n in pairs(refs) do redis.call('HSET',KEYS[2],field,string.format('%.0f',n)) end
 for field,n in pairs(dependencyRefs) do redis.call('HSET',KEYS[2],field,string.format('%.0f',n)) end

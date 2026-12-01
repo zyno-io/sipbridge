@@ -65,6 +65,22 @@ exact positively written selected final while its native lifetime remains live.
 The initial-refusal context has no application result, even when its INVITE final uses the native response sequence. Terminal selection must not invent a result for that sequence. Retire the refusal when its actual native and physical duties close. It requires
 no recovery queue, historical RPC receipt, registration or subscription state.
 
+## Completed-elsewhere CANCEL
+
+An initial InviteClient cancellation that waits for a provisional response
+can commit one optional completed-elsewhere marker with its existing publication.
+The marker is keyed by the exact context incarnation and native transaction,
+and expires at the INVITE's original Timer B. It stores a single Boolean
+outside the required context records. Older workers can complete and retire
+the call while the marker expires independently. The context capacity bounds
+the number of these markers, and the private protobuf descriptor graph and
+Redis compatibility identity remain unchanged.
+
+An upgraded worker checks the marker only when the reducer chooses a paired
+CANCEL after a provisional response. A missing or expired marker produces a
+plain CANCEL. The prepared SIP request then owns the header through the
+existing native output and retransmission rules.
+
 ## Control disconnect
 
 Each authenticated serving control session has its

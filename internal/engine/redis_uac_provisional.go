@@ -173,7 +173,12 @@ func receiveRedisUACProvisional(ctx context.Context, store *rediscore.Store, flo
 			if e != nil {
 				return true, e
 			}
-			paired, e = prepareRedisPairedClientCancel(ctx, store, selected.Identity, view.Revision, view.Timer, current, selected.Record, parent, next, effects, key, deadline)
+			cancelID, e := redisClientCancelID(key, current, tx.Key)
+			if e != nil {
+				return true, e
+			}
+			completedElsewhere := store.HasInviteCancelHint(ctx, cancelID)
+			paired, e = prepareRedisPairedClientCancel(ctx, store, selected.Identity, view.Revision, view.Timer, current, selected.Record, parent, next, effects, key, deadline, completedElsewhere)
 			if e != nil || paired.field == "" {
 				return true, errNativeRecord
 			}

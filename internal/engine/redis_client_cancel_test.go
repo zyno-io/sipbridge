@@ -57,6 +57,20 @@ func testRedisInitialClientCancel(t *testing.T, ctx context.Context, store *redi
 	if err != nil || !parent.Native.Cancelled {
 		t.Fatal("cancel flag", err)
 	}
+	cancelID, err := redisClientCancelID(input.Key, current, parent.Native.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.HasInviteCancelHint(ctx, cancelID); got != (!proceeding && request.GetCompletedElsewhere()) {
+		t.Fatalf("deferred CANCEL hint = %v", got)
+	}
+	if !proceeding && request.GetCompletedElsewhere() {
+		ttl, e := client.PTTL(ctx, root+"core:cancel-hint:"+cancelID).Result()
+		timerB := parent.Native.Timers.Values[string(portable.TimerB)]
+		if e != nil || ttl <= 0 || timerB == nil || ttl > time.Until(time.UnixMilli(timerB.At))+time.Second {
+			t.Fatalf("deferred CANCEL hint lifetime = %v (%v)", ttl, e)
+		}
+	}
 	if !proceeding {
 		if parent.Native.CancelSent || len(current.NoninitialProcedures) != 0 {
 			t.Fatal("early CANCEL created child")

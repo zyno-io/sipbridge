@@ -398,7 +398,7 @@ func (e *ResidentMemory) commandResidentExistingClient(ctx context.Context, peer
 				return refuse(x)
 			}
 		}
-		writes, err := e.residentCancelInviteLocked(c, invite, deadline, cmd.GetCancel().GetCompletedElsewhere())
+		writes, err := e.residentCancelInviteLocked(c, invite, deadline, !c.snapshot.Answered && cmd.GetCancel().GetCompletedElsewhere())
 		if err != nil {
 			if event != nil {
 				c.snapshot = previous

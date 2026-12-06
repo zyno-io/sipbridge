@@ -7,10 +7,6 @@ import (
 	"sipbridge/internal/admissionconfig"
 )
 
-const (
-	residentRefusalLimit = admissionconfig.DefaultResidentRefusal
-)
-
 func pendingPool(limits admissionconfig.Settings, pool admissionPool) admissionconfig.Pool {
 	switch pool {
 	case admissionRegister:

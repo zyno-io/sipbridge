@@ -99,7 +99,7 @@ func TestResidentRefusalUsesIndependentCapacityAndCompacts(t *testing.T) {
 	e.mu.Lock()
 	e.classCounts[residentInbound] = e.maxContexts
 	e.classCounts[residentOutbound] = e.maxContexts
-	e.classCounts[residentRefusal] = residentRefusalLimit
+	e.classCounts[residentRefusal] = e.cfg.Limits.Resolve().ResidentRefusal
 	e.mu.Unlock()
 	if err := e.Reject(ctx, flow, message, 503); err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestResidentRefusalUsesIndependentCapacityAndCompacts(t *testing.T) {
 func TestResidentNativeRefusalsDoNotBlockControllerAdmission(t *testing.T) {
 	e, _, _, ctx, _, _, _ := residentControlFixture(t)
 	e.mu.Lock()
-	e.classCounts[residentNativeRefusal] = residentNativeRefusalLimit
+	e.classCounts[residentNativeRefusal] = e.cfg.Limits.Resolve().NativeRefusal
 	e.mu.Unlock()
 	message := stateTestRequest("INVITE", 1, "", "pending-after-native-refusals")
 	if _, err := e.locate(ctx, message); err != nil {

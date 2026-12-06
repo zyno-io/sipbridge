@@ -28,17 +28,26 @@ func (e *redisNative) Handle(peer *control.Peer, envelope *pb.Envelope) error {
 		e.mu.Unlock()
 		return errors.New("native Redis engine closed")
 	}
+	work := e.work
+	if decision != nil {
+		work = e.decisionWork
+	}
 	select {
-	case e.work <- struct{}{}:
+	case work <- struct{}{}:
 	default:
 		e.mu.Unlock()
+		pool := admissionOther
+		if decision != nil {
+			pool = admissionInvite
+		}
+		e.cfg.AdmissionCounters.record(pool, "execution_capacity")
 		return peer.Send(&pb.Envelope{CorrelationId: envelope.CorrelationId, Payload: &pb.Envelope_Result{Result: &pb.OperationResult{Certainty: pb.OperationResult_NOT_ACCEPTED, Error: "state execution capacity"}}})
 	}
 	e.wg.Add(1)
 	e.mu.Unlock()
 	go func() {
 		defer e.wg.Done()
-		defer func() { <-e.work }()
+		defer func() { <-work }()
 		ctx, cancel := context.WithDeadline(e.ctx, deadline)
 		defer cancel()
 		stop := context.AfterFunc(peer.Context(), cancel)
@@ -67,6 +76,9 @@ func (e *redisNative) Handle(peer *control.Peer, envelope *pb.Envelope) error {
 			result, err = e.decideDirect(ctx, peer, decision, correlation, deadline)
 		}
 		if err != nil {
+			if errors.Is(err, rediscore.ErrCapacity) {
+				e.cfg.AdmissionCounters.record(admissionOther, "context_capacity")
+			}
 			result = &pb.OperationResult{Certainty: pb.OperationResult_UNKNOWN, Error: err.Error()}
 		}
 		if ctx.Err() == nil && time.Now().Before(deadline) {
@@ -118,7 +130,7 @@ func (e *redisNative) due(ctx context.Context, store *rediscore.Store, due *redi
 		case strings.HasPrefix(due.Member, "call-proc-"):
 			return retireRedisDialogServerProcedure(ctx, store, e.cfg.StateIdentityKey, due, deadline)
 		case strings.HasPrefix(due.Member, "call-decision-"):
-			return timeoutRedisDialogServer(ctx, store, e.cfg.StateIdentityKey, nativeSIPAdvertisement{contactURI: e.cfg.ContactURI, address: e.cfg.AdvertiseAddress, plainAddress: e.cfg.PlainAdvertiseAddress}, due, deadline)
+			return timeoutRedisDialogServer(ctx, store, e.cfg.StateIdentityKey, nativeSIPAdvertisement{contactURI: e.cfg.ContactURI, address: e.cfg.AdvertiseAddress, plainAddress: e.cfg.PlainAdvertiseAddress}, due, deadline, e.cfg.AdmissionCounters)
 		case strings.HasPrefix(due.Member, "call-tx-") && strings.HasSuffix(due.Member, "-J") && len(strings.TrimSuffix(strings.TrimPrefix(due.Member, "call-tx-"), "-J")) == 36:
 			return fireRedisDialogServerJ(ctx, store, due, deadline)
 		case strings.HasPrefix(due.Member, "out-app-ack-output-"):

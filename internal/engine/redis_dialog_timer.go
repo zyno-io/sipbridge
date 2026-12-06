@@ -15,7 +15,7 @@ import (
 	"sipbridge/internal/storagecodec"
 )
 
-func timeoutRedisDialogServer(ctx context.Context, store *rediscore.Store, key []byte, advertise nativeSIPAdvertisement, due *rediscore.DueContext, deadline time.Time) error {
+func timeoutRedisDialogServer(ctx context.Context, store *rediscore.Store, key []byte, advertise nativeSIPAdvertisement, due *rediscore.DueContext, deadline time.Time, counters ...*AdmissionCounters) error {
 	const prefix = "call-decision-"
 	if store == nil || due == nil || !strings.HasPrefix(due.Member, prefix) || due.CheckedAtMS < due.DeadlineMS || !time.Now().Before(deadline) {
 		return errNativeRecord
@@ -43,7 +43,11 @@ func timeoutRedisDialogServer(ctx context.Context, store *rediscore.Store, key [
 		return err
 	}
 	if slices.Contains(current.InitialProcedures, procedureField) {
-		return timeoutRedisInitialInvite(ctx, store, key, advertise, due, deadline, current, procedure, view, id)
+		err = timeoutRedisInitialInvite(ctx, store, key, advertise, due, deadline, current, procedure, view, id)
+		if err == nil && len(counters) != 0 {
+			counters[0].record(admissionInvite, "decision_timeout")
+		}
+		return err
 	}
 	dialogField := procedure.Metadata.RequestDialog
 	if current.Context == nil || current.Context.State == nil || current.Context.Id != due.Identity.Context || current.Context.State.Incarnation != due.Identity.Incarnation || current.Kind != pb.ContextSnapshot_UAS && current.Kind != pb.ContextSnapshot_UAC || !slices.Contains(current.NoninitialProcedures, procedureField) || !slices.Contains(current.Dialogs, dialogField) || procedure.Native.Family != portable.NonInviteServer && procedure.Native.Family != portable.InviteServer || !procedure.Metadata.Direct || !procedure.Metadata.DecisionPending || procedure.Metadata.RequestId != id || procedure.Metadata.PresentDeadlineMs != due.DeadlineMS || procedure.Refs.Origin != originField || len(view.Records[outputField]) != 0 {
@@ -184,6 +188,9 @@ func timeoutRedisDialogServer(ctx context.Context, store *rediscore.Store, key [
 	}
 	changes = append(changes, rediscore.Change{Field: procedureField, Value: procedureBytes}, rediscore.Change{Field: dialogField, Value: dialogBytes})
 	_, err = store.Commit(ctx, rediscore.Publication{Identity: due.Identity, Revision: due.Revision, Deadline: deadline, SpendReservation: true, Changes: changes, NewOutputs: []rediscore.OutputIntent{intent}, Timers: &rediscore.TimerMutation{Expected: due.Assignment, Target: due.Assignment, RequireLease: true, Changes: timers}})
+	if err == nil && len(counters) != 0 {
+		counters[0].record(poolForMethod(string(facts.Method)), "decision_timeout")
+	}
 	return err
 }
 

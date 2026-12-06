@@ -36,7 +36,7 @@ func NewResidentMemory(parent context.Context, cfg Config, options ResidentMemor
 	ctx, cancel := context.WithCancel(parent)
 	e := &ResidentMemory{cfg: cfg, control: server, authority: proto.Clone(options.Authority).(*pb.StateAuthority), ctx: ctx, cancel: cancel,
 		contexts: make(map[string]*residentContext), transactions: make(map[string]*residentContext), dialogs: make(map[string]*residentContext),
-		leases: make(map[string]*residentLease), deadlineWake: make(chan struct{}, 1), work: make(chan struct{}, 64), ingressWork: make(chan struct{}, 48),
+		leases: make(map[string]*residentLease), deadlineWake: make(chan struct{}, 1), work: make(chan struct{}, 64), ingressWork: make(chan struct{}, 4*residentPendingLimit),
 		maxContexts: options.MaxContexts, maxBytes: options.MaxBytes}
 	e.cfg.StateIdentityKey = append([]byte(nil), cfg.StateIdentityKey...)
 	e.wg.Add(1)

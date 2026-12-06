@@ -49,7 +49,7 @@ func TestInstanceAdmissionCapacity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i := 0; i < 32; i++ {
+	for i := 0; i < SourceAdmissionLimit; i++ {
 		create(fmt.Sprintf("pending-%d", i), "pod-a", AdmissionPending, "source", nil)
 	}
 	create("overflow", "pod-a", AdmissionPending, "source", ErrCapacity)
@@ -58,6 +58,13 @@ func TestInstanceAdmissionCapacity(t *testing.T) {
 	move(created[0], AdmissionRefusal)
 	move(created[1], AdmissionInbound)
 	create("source-capacity-reclaimed", "pod-a", AdmissionPending, "source", nil)
+	if pending, maxSource, err := store.PendingAdmissionUsage(ctx, "pod-a"); err != nil || pending != SourceAdmissionLimit || maxSource != SourceAdmissionLimit-1 {
+		t.Fatalf("unexpected worker pending/source counts: %d/%d, %v", pending, maxSource, err)
+	}
+	for i := 0; i < PendingAdmissionLimit; i++ {
+		create(fmt.Sprintf("total-%d", i), "pod-total", AdmissionPending, fmt.Sprintf("source-%d", i/SourceAdmissionLimit), nil)
+	}
+	create("total-overflow", "pod-total", AdmissionPending, "new-source", ErrCapacity)
 	if err := store.RetireContext(ctx, created[0], 2, deadline, true); err != nil {
 		t.Fatal(err)
 	}

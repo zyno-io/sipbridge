@@ -113,7 +113,12 @@ Redis worker readiness. A healthy accepting process/socket and actual live
 control capability authorize local phone work through its original conservative
 bound despite temporary shared-driver unavailability; no additional worker lease
 is required per phone operation. Shared calls retain their worker and atomic
-Redis fences. Shutdown/drain still fences new admission, and native physical
+Redis fences. Their initial INVITE pool allows 128 pending decisions per source
+and 1,024 per worker, subject to the inbound call leg, refusal and storage
+reserves. The stored admission class and source counter format stays the same.
+Capacity refusals emit a warning and increment a counter with a fixed reason.
+Decision timeouts have a separate warning and counter after timeout selection.
+Shutdown/drain still fences new admission, and native physical
 completion retains its own authority.
 
 The authenticated control session is the local phone publication capability.
@@ -709,7 +714,11 @@ next INVITE routes. Lost/expired replies cannot establish late-ingest order; abs
 ACK proof can still produce native 491. Unrelated Call-IDs/flows remain independent.
 Active and queued datagrams share 128 slots; overload drops without blocking the
 reader or allocating a lane. Queue wait counts against the original two-second
-route budget. Expired/cancelled work performs no fresh route and preserves predecessor
+route budget for ordinary traffic. Direct fresh initial INVITE uses ten seconds
+from ingress, including FIFO wait, routing, presentation and decision. The
+original deadline stays with the native procedure through commit and timeout.
+Physical writes and normal in-dialog decisions retain their existing bounds.
+Expired/cancelled work performs no fresh route and preserves predecessor
 ordering while releasing admission. Location, redirects and ingest share that deadline;
 The controller forwards remaining whole milliseconds. Stream handling is independent.
 

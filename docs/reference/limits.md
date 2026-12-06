@@ -25,14 +25,14 @@ allocated up front. The exact rules are in
 | Control sessions | 64 |
 | Controller instance IDs remembered | 256 |
 | Memory of a closed session's connection attempt, and of late replies | 5 minutes |
-| Pending outgoing calls / remembered late-reply markers per session | 128 / 1,024 |
+| Pending RPCs / total pending and remembered late replies per session | 4,096 / 8,192 |
 
 ## Requests, decisions and commands
 
 | Item | Bound |
 | --- | --- |
-| Time to answer a `request` with a decision | About 2 seconds from arrival; then sipbridge answers `503` |
-| `remainingBudgetMs` for decisions and other requests | 2,000 ms |
+| Time to answer a `request` with a decision | 10 seconds from arrival for a fresh initial INVITE, 2 seconds otherwise. An expired decision produces `503`. |
+| `remainingBudgetMs` | Up to 10,000 ms on a fresh initial INVITE presentation and on `requestDecision`. The stored procedure deadline governs each decision. Other ordinary requests are capped at 2,000 ms. |
 | `remainingBudgetMs` for a `command` | 40,000 ms |
 | `admission` block | 4 KiB |
 | Error text in a stored command result | 4 KiB (memory state; longer text is truncated) |
@@ -56,8 +56,8 @@ allocated up front. The exact rules are in
 | Inbound and outbound contexts in Memory | 128 each | `SIPBRIDGE_MEMORY_MAX_GROUPS` (1 to 1,048,576) |
 | Memory state plus room to finish accepted work | 1 GiB | `SIPBRIDGE_MEMORY_MAX_BYTES` (at least 8 MiB) |
 | Controller processes with a lease in Memory | 1,024 | fixed |
-| Requests waiting for a controller decision per instance | 128 total, 32 per observed source address | fixed |
-| Waiting requests plus retained refusals from the controller path per instance | 1,024 when admitting new requests | fixed |
+| Pending REGISTER, SUBSCRIBE or fresh INVITE decisions per instance | 1,024 total and 128 per observed source address in each method's pool | fixed |
+| Waiting requests plus retained refusals from the controller path per instance | 2,048 for shared Redis calls, 4,096 in the resident domain | fixed |
 | Retained refusals sipbridge generated before controller admission, per instance | 1,024 | fixed |
 | Memory records kept to recognize duplicate refused requests | 4,096 | fixed |
 | Inbound and outbound call legs with Redis, per instance | 1,024 each | fixed |

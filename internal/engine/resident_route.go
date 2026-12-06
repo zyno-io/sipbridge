@@ -11,6 +11,7 @@ import (
 	"github.com/emiago/sipgo/sip/portable"
 	"google.golang.org/protobuf/proto"
 	pb "sipbridge/internal/controlpb"
+	"sipbridge/internal/rediscore"
 )
 
 // locate selects only derived indexes. A fresh initial request receives a
@@ -82,16 +83,31 @@ func (e *ResidentMemory) locateResidentParsed(ctx context.Context, wire []byte, 
 		}
 	}
 	source := normalizedAdmissionSource(flow.GetSourceIp())
-	pending := e.classCounts[residentPending]
-	if pending >= residentPendingLimit || pending+e.classCounts[residentInbound] >= e.maxContexts || pending+e.classCounts[residentRefusal] >= residentRefusalLimit || e.pendingSources[source] >= residentSourceLimit || e.admissionCounts[callID] >= stateAdmissionLimit {
+	pool := poolForMethod(string(request.Method))
+	pending := e.pendingPools[pool]
+	total := e.classCounts[residentPending]
+	var exceeded string
+	switch {
+	case pending != nil && pending.sources[source] >= residentSourceLimit:
+		exceeded = "per_source"
+	case pending != nil && pending.total >= residentPendingLimit:
+		exceeded = "pending"
+	case total+e.classCounts[residentInbound] >= e.maxContexts:
+		exceeded = "inbound_reserve"
+	case total+e.classCounts[residentRefusal] >= residentRefusalLimit:
+		exceeded = "refusal_reserve"
+	case e.admissionCounts[callID] >= stateAdmissionLimit:
+		exceeded = "call_id"
+	}
+	if exceeded != "" {
 		e.mu.Unlock()
-		return nil, rejectIngest(503, "native admission capacity")
+		return nil, &rediscore.AdmissionCapacityError{Reason: exceeded}
 	}
 	if e.admissions == nil {
 		e.admissions = make(map[string]residentAdmission)
 		e.admissionByWire = make(map[[32]byte]string)
 		e.admissionCounts = make(map[string]int)
-		e.pendingSources = make(map[string]int)
+		e.pendingPools = make(map[admissionPool]*residentPendingPool)
 	}
 	e.admissionSerial++
 	serial := fmt.Sprintf("%016x", e.admissionSerial)
@@ -100,12 +116,20 @@ func (e *ResidentMemory) locateResidentParsed(ctx context.Context, wire []byte, 
 		id = e.phoneID(callID, serial)
 	}
 	expires := now.Add(time.Duration(stateAdmissionMS) * time.Millisecond)
-	e.admissions[id] = residentAdmission{callID: callID, source: source, wireHash: hash, expires: expires}
+	if direct {
+		expires = requestDecisionDeadline(ctx, initialInvite(parsed))
+	}
+	e.admissions[id] = residentAdmission{pool: pool, callID: callID, source: source, wireHash: hash, expires: expires}
 	e.admissionByWire[hash] = id
 	e.admissionCounts[callID]++
 	e.classCounts[residentPending]++
+	if pending == nil {
+		pending = &residentPendingPool{sources: make(map[string]int)}
+		e.pendingPools[pool] = pending
+	}
+	pending.total++
 	if source != "" {
-		e.pendingSources[source]++
+		pending.sources[source]++
 	}
 	e.deadlines.set(residentDeadlineKey{kind: residentAdmissionDeadline, contextID: id}, e.admissionSerial, expires)
 	e.wakeDeadline()

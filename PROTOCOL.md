@@ -1037,11 +1037,12 @@ are in [Runtime](docs/runtime.md#business-selection-and-subscriptions).
 | Session reference/correlation | `[A-Za-z0-9_.:@+-]{1,96}`; other address/URI fields use their own validation. |
 | Opaque dialog ID | `d1` followed by a hex directory digest and two dot-separated unpadded base64url components, at most 506 ASCII bytes. |
 | Hello / writer | At most 5 seconds / at most 2 seconds including token waiting. |
-| Route lookup | Original 2 seconds including UDP queueing/ingest; at most two redirects, no repeated ProcessRef. |
+| Ingress and decision | Original 10 seconds for direct fresh initial INVITE and 2 seconds otherwise. Includes UDP queueing, routing and decision. Route lookup allows at most two redirects without repeating a ProcessRef. |
+| Decision envelopes | `request` for a fresh initial INVITE and `requestDecision` can carry up to 10,000 ms. The receiver applies the original pending procedure deadline to each decision. |
 | Commands | Up to 40 seconds only with negotiated command-budget capability. |
 | Heartbeat defaults | One second interval; six seconds without valid correlated reply. |
 | Control sessions / claim records | At most 64 sessions; 256 claim records by default, configurable through 4,096, never below session cap. |
-| Outbound RPC waiters / expired-reply markers | At most 128 / 1,024 per session; marker retention five minutes. |
+| Outbound RPC waiters / expired-reply markers | At most 4,096 waiters per session, with 128 slots reserved for operations other than request decisions on the controller. At most 8,192 total waiters and expired-reply markers. Marker retention is five minutes. |
 | Capability list / negotiated envelope minimum | At most 32 capabilities / 512 bytes. |
 
 Exact native capacity, proof reservations, timers and byte-encoding bounds are in

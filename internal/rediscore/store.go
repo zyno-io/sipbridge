@@ -604,6 +604,8 @@ func status(result []interface{}) error {
 		return ErrAuthority
 	case "CAPACITY":
 		return ErrCapacity
+	case "CAPACITY:per_source", "CAPACITY:pending", "CAPACITY:inbound_reserve", "CAPACITY:refusal_reserve", "CAPACITY:outbound", "CAPACITY:nativerefusal", "CAPACITY:standalone":
+		return &AdmissionCapacityError{Reason: s[len("CAPACITY:"):]}
 	case "PARKED":
 		return ErrParked
 	case "EXPIRED":

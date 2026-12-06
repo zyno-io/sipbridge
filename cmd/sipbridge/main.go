@@ -267,8 +267,10 @@ func run() (runErr error) {
 	ingressOptions.DirectRequest = func(ctx context.Context, peer *control.Peer, flow *pb.FlowRef, message *pb.SipMessage, parsed sip.Message, native portable.Message) error {
 		return stateNative.ReceiveRequestParsed(ctx, peer, flow, message, parsed, native)
 	}
+	admissionCounters := &engine.AdmissionCounters{}
+	ingressOptions.AdmissionCounters = admissionCounters
 	ingress = engine.NewIngress(process, server, *advertise, 4096, ingressOptions)
-	engineConfig := engine.Config{Process: process, Capture: sipCapture, AdvertiseAddress: *advertise, PlainAdvertiseAddress: plainAdvertisement, ContactURI: *contact, OpenNetwork: ingress.OpenNetwork, LiveFlow: ingress.LiveFlow, StateIdentityKey: stateConfig.NamespaceKey}
+	engineConfig := engine.Config{AdmissionCounters: admissionCounters, Process: process, Capture: sipCapture, AdvertiseAddress: *advertise, PlainAdvertiseAddress: plainAdvertisement, ContactURI: *contact, OpenNetwork: ingress.OpenNetwork, LiveFlow: ingress.LiveFlow, StateIdentityKey: stateConfig.NamespaceKey}
 	var enqueueDriverIncident func(rediscore.DriverDiagnostic)
 	if hub != nil && binaryConnection != nil {
 		var stopReporter func()
@@ -329,6 +331,8 @@ func run() (runErr error) {
 			fmt.Fprintf(w, "zt_sipbridge_ingress_rejected_total %d\nzt_sipbridge_tls_handshake_failures_total %d\nzt_sipbridge_invalid_messages_total %d\n", stats.FlowRejected, stats.TLSFailed, stats.InvalidMessages)
 			fmt.Fprintf(w, "zt_sipbridge_method_rejected_total %d\n", stats.MethodRejected)
 			writeNativeMetrics(w, stateNative)
+			writeAdmissionMetrics(r.Context(), w, stateNative, admissionCounters)
+			writeControlCapacityMetrics(w, server.RPCStatistics())
 			if sipCapture != nil {
 				dropped, failures := sipCapture.Stats()
 				fmt.Fprintf(w, "zt_sipbridge_capture_dropped_total %d\nzt_sipbridge_capture_export_failures_total %d\n", dropped, failures)

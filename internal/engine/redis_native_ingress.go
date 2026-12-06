@@ -135,7 +135,7 @@ func (e *redisNative) ReceiveRequestParsed(parent context.Context, peer *control
 	if err != nil || !facts.IsRequest {
 		return errors.New("direct request requires a SIP request")
 	}
-	deadline := minTime(deadlineOr(parent, time.Now().Add(2*time.Second)), time.Now().Add(2*time.Second))
+	deadline := requestDecisionDeadline(parent, facts.Method == sip.INVITE && facts.ToTag == "")
 	ctx, cancel, store, err := e.operation(parent, deadline)
 	if err != nil {
 		return err
@@ -191,7 +191,7 @@ func (e *redisNative) ReceiveRequestParsed(parent context.Context, peer *control
 	if ctx.Err() != nil || remaining <= 0 {
 		return rediscore.ErrUnknown
 	}
-	return peer.Send(&pb.Envelope{CorrelationId: uuid.NewString(), RemainingBudgetMs: uint32(min(2000, remaining)), Payload: &pb.Envelope_Request{Request: presentation}})
+	return peer.SendWithin(ctx, &pb.Envelope{CorrelationId: uuid.NewString(), RemainingBudgetMs: uint32(min(2000, remaining)), Payload: &pb.Envelope_Request{Request: presentation}})
 }
 
 func (e *redisNative) Reject(ctx context.Context, flow *pb.FlowRef, message *pb.SipMessage, status uint32) error {

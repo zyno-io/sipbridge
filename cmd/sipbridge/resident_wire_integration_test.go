@@ -19,6 +19,7 @@ import (
 	"github.com/emiago/sipgo/sip/portable"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
+	"sipbridge/internal/control"
 	pb "sipbridge/internal/controlpb"
 )
 
@@ -46,7 +47,14 @@ func TestBinaryRedisInitialInviteDecisionTimeout(t *testing.T) {
 
 func runNativeTLSCall(t *testing.T, controller *websocket.Conn, hello *pb.SessionHelloAck, address, admin string, config *tls.Config, initialOnly, timeoutInitial bool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	testBudget := 12 * time.Second
+	socketBudget := 8 * time.Second
+	if timeoutInitial {
+		decisionWindow := control.InviteDecisionBudgetMS * time.Millisecond
+		testBudget = decisionWindow + 6*time.Second
+		socketBudget = decisionWindow + 3*time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), testBudget)
 	defer cancel()
 	var mu sync.Mutex
 	send := func(frame *pb.Envelope) error {
@@ -158,18 +166,22 @@ func runNativeTLSCall(t *testing.T, controller *websocket.Conn, hello *pb.Sessio
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = c.Close() })
-		_ = c.SetDeadline(time.Now().Add(8 * time.Second))
+		_ = c.SetDeadline(time.Now().Add(socketBudget))
 		return c
 	}
 	phone := dial()
 	reader := bufio.NewReader(phone)
 	initial := fmt.Sprintf("INVITE sip:service@example.test SIP/2.0\r\nVia: SIP/2.0/TLS phone.example.test:5061;branch=z9hG4bK-resident-wire;rport\r\nFrom: <sip:phone@example.test>;tag=phone\r\nTo: <sip:service@example.test>\r\nCall-ID: resident-wire-%s\r\nCSeq: 1 INVITE\r\nContact: <sip:phone@phone.example.test:5061;transport=tls>\r\nMax-Forwards: 70\r\nContent-Length: 0\r\n\r\n", uuid.NewString())
+	started := time.Now()
 	if _, err := phone.Write([]byte(initial)); err != nil {
 		t.Fatal(err)
 	}
 	final := readResidentFinal(t, reader, 1)
 	origin := portable.RestoreMessage([]byte(initial), "tls", "", "")
 	if timeoutInitial {
+		if elapsed := time.Since(started); elapsed < control.InviteDecisionBudgetMS*time.Millisecond {
+			t.Fatalf("initial INVITE timed out too early: %v", elapsed)
+		}
 		requireResidentStatus(t, final, 503)
 		ack, ackErr := portable.BuildNon2xxACK(origin, portable.RestoreMessage(final, "tls", "", ""))
 		if ackErr != nil {

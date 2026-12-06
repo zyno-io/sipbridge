@@ -29,6 +29,7 @@ type Config struct {
 	InspectCommitted                                    func(context.Context, *pb.FlowWrite) *pb.DeliveryResult
 	WriteNativeRetry                                    func(context.Context, *pb.FlowRef, []byte, time.Time) error
 	OnNativeDriverDiagnostic                            func(rediscore.DriverDiagnostic)
+	AdmissionCounters                                   *AdmissionCounters
 }
 
 func sameProcess(a, b *pb.ProcessRef) bool {

@@ -1,5 +1,60 @@
 package rediscore
 
+import (
+	"context"
+	"strconv"
+
+	"github.com/redis/go-redis/v9"
+)
+
+const (
+	PendingAdmissionLimit = 1024
+	SourceAdmissionLimit  = 128
+)
+
+// AdmissionCapacityError preserves a fixed reason for a definite capacity refusal.
+type AdmissionCapacityError struct{ Reason string }
+
+func (e *AdmissionCapacityError) Error() string { return "native admission capacity: " + e.Reason }
+func (e *AdmissionCapacityError) Unwrap() error { return ErrCapacity }
+
+// PendingAdmissionUsage samples the worker's existing admission counters off
+// the request path. Source identities are discarded as each page is read.
+func (s *Store) PendingAdmissionUsage(ctx context.Context, instance string) (pending, maxSource int, err error) {
+	if !reference(instance) {
+		return 0, 0, ErrCorrupt
+	}
+	prefix := "admission:" + instance + ":"
+	pending, err = s.client.HGet(ctx, s.capacityKey(), prefix+"pending").Int()
+	if err == redis.Nil {
+		return 0, 0, nil
+	}
+	if err != nil || pending < 0 {
+		return 0, 0, ErrCorrupt
+	}
+	var cursor uint64
+	for {
+		fields, next, scanErr := s.client.HScan(ctx, s.capacityKey(), cursor, prefix+"source:*", 256).Result()
+		if scanErr != nil {
+			return 0, 0, scanErr
+		}
+		if len(fields)%2 != 0 {
+			return 0, 0, ErrCorrupt
+		}
+		for index := 1; index < len(fields); index += 2 {
+			count, parseErr := strconv.Atoi(fields[index])
+			if parseErr != nil || count < 1 {
+				return 0, 0, ErrCorrupt
+			}
+			maxSource = max(maxSource, count)
+		}
+		if next == 0 {
+			return pending, maxSource, nil
+		}
+		cursor = next
+	}
+}
+
 // AdmissionClass identifies the new-work limit charged to an instance. The
 // charge stays with the admitting instance, independent of timer execution.
 type AdmissionClass string
@@ -39,7 +94,7 @@ func (a Admission) valid(create bool) bool {
 }
 
 const admissionScript = `
-local admissionLimits={pending=128,inbound=1024,outbound=1024,refusal=1024,nativerefusal=1024,standalone=512}
+local admissionLimits={pending=1024,inbound=1024,outbound=1024,refusal=2048,nativerefusal=1024,standalone=512}
 local function admissionPlan(capacity,old,creating,retiring,instance,class,source)
  local changes={}
  local priorInstance,priorClass,priorSource
@@ -82,11 +137,13 @@ local function admissionPlan(capacity,old,creating,retiring,instance,class,sourc
  if retiring then return {changes=changes},nil end
  if creating then
   local used=count(class);if not used then return nil,'CORRUPT' end
-  if used>=admissionLimits[class] then return nil,'CAPACITY' end
+  if used>=admissionLimits[class] then return nil,'CAPACITY:'..class end
   if class=='pending' then
    local inbound,refusal,sourceUsed=count('inbound'),count('refusal'),count('source:'..source)
    if not inbound or not refusal or not sourceUsed then return nil,'CORRUPT' end
-   if inbound+used>=admissionLimits.inbound or refusal+used>=admissionLimits.refusal or sourceUsed>=32 then return nil,'CAPACITY' end
+   if sourceUsed>=128 then return nil,'CAPACITY:per_source' end
+   if inbound+used>=admissionLimits.inbound then return nil,'CAPACITY:inbound_reserve' end
+   if refusal+used>=admissionLimits.refusal then return nil,'CAPACITY:refusal_reserve' end
    problem=change('source:'..source,1);if problem then return nil,problem end
   end
  end

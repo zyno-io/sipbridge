@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -70,6 +71,8 @@ type Server struct {
 	slots             chan struct{}
 	closed            bool
 	http              *http.Server
+
+	rpcCapacityRejected atomic.Uint64
 }
 
 func NewServer(cfg Config) (*Server, error) {
@@ -474,6 +477,8 @@ const CommandAdmissionCapability = "sip.command-admission.v1"
 const DialogContinuityCapability = "sip.dialog-continuity.v1"
 const StateCapability = "sip.state.v1"
 const ReinviteAckCapability = "sip.reinvite-ack.v1"
+const InviteDecisionBudgetMS = 10000
+
 const RequestDecisionCapability = "sip.request-decision.v1"
 
 var requestDecisionDependencies = [...]string{"sip.v1", StateCapability, NativeCompletionCapability, CommandAdmissionCapability, CommandBudgetCapability, DialogContinuityCapability}
@@ -515,6 +520,8 @@ func (p *session) read(ctx context.Context) (*pb.Envelope, error) {
 	limit := uint32(2000)
 	if e.GetCommand() != nil && slices.Contains(p.capabilities, CommandBudgetCapability) {
 		limit = 40000
+	} else if e.GetRequestDecision() != nil {
+		limit = InviteDecisionBudgetMS
 	}
 	if !reference.MatchString(e.CorrelationId) || e.Payload == nil || e.RemainingBudgetMs > limit {
 		p.diagnostic("read-envelope", nil, e, false)

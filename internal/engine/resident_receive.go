@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"sipbridge/internal/control"
 	pb "sipbridge/internal/controlpb"
+	"sipbridge/internal/rediscore"
 )
 
 // ReceiveRequest is the Memory ingress boundary after local policy and native
@@ -69,12 +70,15 @@ func (e *ResidentMemory) ReceiveRequestParsed(ctx context.Context, peer *control
 	if err = e.validateController(ctx, peer); err != nil {
 		return err
 	}
-	deadline := deadlineOr(ctx, time.Now().Add(2*time.Second))
+	deadline := requestDecisionDeadline(ctx, initialInvite(request))
 	result, err := e.receiveResidentInitial(ctx, peer, &pb.OwnerIngest{Context: route.Context, Application: peer.Application(), Flow: flow, Wire: message.Wire}, deadline, message, request, native)
 	if err != nil {
 		return err
 	}
 	if result.Certainty == pb.OperationResult_NOT_ACCEPTED {
+		if result.Error == "resident capacity" {
+			return &rediscore.AdmissionCapacityError{Reason: "context_capacity"}
+		}
 		return rejectIngest(result.SipStatus, result.Error)
 	}
 	return nil
@@ -98,7 +102,7 @@ func (e *ResidentMemory) notifyResidentRequest(ctx context.Context, peer *contro
 	if remaining <= 0 {
 		return e.failResidentPresentation(c, tx.requestID)
 	}
-	if err := peer.Send(&pb.Envelope{CorrelationId: uuid.NewString(), RemainingBudgetMs: uint32(min(2000, remaining)), Payload: &pb.Envelope_Request{Request: request}}); err != nil {
+	if err := peer.SendWithin(ctx, &pb.Envelope{CorrelationId: uuid.NewString(), RemainingBudgetMs: uint32(min(requestPresentationBudget(request), remaining)), Payload: &pb.Envelope_Request{Request: request}}); err != nil {
 		return e.failResidentPresentation(c, tx.requestID)
 	}
 	return nil
@@ -146,7 +150,7 @@ func (e *ResidentMemory) fireResidentDecisionDeadline(item residentDeadline) boo
 	valid := tx != nil && tx.decisionPending && uint64(tx.presentDeadline.UnixMilli()) == item.generation && !time.Now().Before(tx.presentDeadline)
 	c.mu.Unlock()
 	if valid {
-		_ = e.failResidentPresentation(c, tx.requestID)
+		_ = e.failResidentPresentation(c, tx.requestID, "decision_timeout")
 	}
 	return true
 }
@@ -228,6 +232,7 @@ func (e *ResidentMemory) receiveResidentInitial(ctx context.Context, peer *contr
 			e.releaseResidentAdmissionLocked(in.Context.Id, current, true)
 			candidate.admissionClass = residentPending
 			candidate.admissionSource = current.source
+			candidate.admissionPool = current.pool
 			e.contexts[in.Context.Id] = candidate
 			e.indexResidentOwnerUnderEngineLock(candidate)
 			for _, selector := range observed.Selectors {

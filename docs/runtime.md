@@ -114,8 +114,11 @@ control capability authorize local phone work through its original conservative
 bound despite temporary shared-driver unavailability; no additional worker lease
 is required per phone operation. Shared calls retain their worker and atomic
 Redis fences. Their initial INVITE pool allows 128 pending decisions per source
-and 1,024 per worker, subject to the inbound call leg, refusal and storage
-reserves. The stored admission class and source counter format stays the same.
+and 1,024 per worker by default, subject to the inbound call leg, refusal and storage
+reserves. Each admission pool, call leg allowance, and refusal allowance is read at
+worker startup. Pending work reserves room for both possible outcomes under the
+current settings. Existing work can settle or retire after a worker restarts with
+lower limits. The stored admission class and source counter format stays the same.
 Capacity refusals emit a warning and increment a counter with a fixed reason.
 Decision timeouts have a separate warning and counter after timeout selection.
 Shutdown/drain still fences new admission, and native physical

@@ -12,18 +12,14 @@ import (
 	pb "sipbridge/internal/controlpb"
 )
 
-const (
-	maxPendingRPCs  = 4096
-	maxRetainedRPCs = 8192
-)
-
 type RPCStatistics struct {
 	MaxPending, PendingLimit, MaxRetained, RetainedLimit int
 	Rejected                                             uint64
 }
 
 func (s *Server) RPCStatistics() RPCStatistics {
-	stats := RPCStatistics{PendingLimit: maxPendingRPCs, RetainedLimit: maxRetainedRPCs, Rejected: s.rpcCapacityRejected.Load()}
+	limits := s.cfg.Limits.Resolve()
+	stats := RPCStatistics{PendingLimit: limits.ControlPending, RetainedLimit: limits.ControlRetained, Rejected: s.rpcCapacityRejected.Load()}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for session := range s.all {
@@ -96,7 +92,8 @@ func (p *Peer) Call(ctx context.Context, e *pb.Envelope) (*pb.Envelope, error) {
 		}
 	}
 	pending, retained := len(s.pending), len(s.pending)+len(s.expired)
-	if pending >= maxPendingRPCs || retained >= maxRetainedRPCs {
+	limits := s.server.cfg.Limits.Resolve()
+	if pending >= limits.ControlPending || retained >= limits.ControlRetained {
 		s.mu.Unlock()
 		s.server.rpcCapacityRejected.Add(1)
 		slog.Warn("SIP control RPC rejected", "reason", "control_rpc_capacity", "pending", pending, "retained", retained)

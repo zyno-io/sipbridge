@@ -135,7 +135,7 @@ func (e *redisNative) ReceiveRequestParsed(parent context.Context, peer *control
 	if err != nil || !facts.IsRequest {
 		return errors.New("direct request requires a SIP request")
 	}
-	deadline := requestDecisionDeadline(parent, facts.Method == sip.INVITE && facts.ToTag == "")
+	deadline := requestDecisionDeadline(parent, e.cfg.Limits, facts.Method == sip.INVITE && facts.ToTag == "")
 	ctx, cancel, store, err := e.operation(parent, deadline)
 	if err != nil {
 		return err

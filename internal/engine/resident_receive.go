@@ -70,7 +70,7 @@ func (e *ResidentMemory) ReceiveRequestParsed(ctx context.Context, peer *control
 	if err = e.validateController(ctx, peer); err != nil {
 		return err
 	}
-	deadline := requestDecisionDeadline(ctx, initialInvite(request))
+	deadline := requestDecisionDeadline(ctx, e.cfg.Limits, initialInvite(request))
 	result, err := e.receiveResidentInitial(ctx, peer, &pb.OwnerIngest{Context: route.Context, Application: peer.Application(), Flow: flow, Wire: message.Wire}, deadline, message, request, native)
 	if err != nil {
 		return err

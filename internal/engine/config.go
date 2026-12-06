@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"mime"
+	"sipbridge/internal/admissionconfig"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ const DialogContinuityCapability = control.DialogContinuityCapability
 const LocalChallengeCapability = control.LocalChallengeCapability
 
 type Config struct {
+	Limits                                              *admissionconfig.Settings
 	Process                                             *pb.ProcessRef
 	Capture                                             *capture.Exporter
 	AdvertiseAddress, PlainAdvertiseAddress, ContactURI string

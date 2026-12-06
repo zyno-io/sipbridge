@@ -2,14 +2,15 @@ package rediscore
 
 import (
 	"context"
+	"sipbridge/internal/admissionconfig"
 	"strconv"
 
 	"github.com/redis/go-redis/v9"
 )
 
 const (
-	PendingAdmissionLimit = 1024
-	SourceAdmissionLimit  = 128
+	PendingAdmissionLimit = admissionconfig.DefaultPending
+	SourceAdmissionLimit  = admissionconfig.DefaultSource
 )
 
 // AdmissionCapacityError preserves a fixed reason for a definite capacity refusal.
@@ -94,13 +95,13 @@ func (a Admission) valid(create bool) bool {
 }
 
 const admissionScript = `
-local admissionLimits={pending=1024,inbound=1024,outbound=1024,refusal=2048,nativerefusal=1024,standalone=512}
-local function admissionPlan(capacity,old,creating,retiring,instance,class,source)
+local admissionClasses={pending=true,inbound=true,outbound=true,refusal=true,nativerefusal=true,standalone=true}
+local function admissionPlan(capacity,old,creating,retiring,instance,class,source,limits)
  local changes={}
  local priorInstance,priorClass,priorSource
  if old then
   priorInstance,priorClass,priorSource=string.match(old,'^([%w_-]+):([a-z]+):([%w_-]*)$')
-  if not priorInstance or not admissionLimits[priorClass] or ((priorClass=='pending')~=(priorSource~='')) then return nil,'CORRUPT' end
+  if not priorInstance or not admissionClasses[priorClass] or ((priorClass=='pending')~=(priorSource~='')) then return nil,'CORRUPT' end
   if not retiring and (class==nil or class=='' or class==priorClass) then return {value=old,changes=changes},nil end
  elseif not creating then
   if class and class~='' then return nil,'CORRUPT' end
@@ -137,13 +138,14 @@ local function admissionPlan(capacity,old,creating,retiring,instance,class,sourc
  if retiring then return {changes=changes},nil end
  if creating then
   local used=count(class);if not used then return nil,'CORRUPT' end
-  if used>=admissionLimits[class] then return nil,'CAPACITY:'..class end
+  if not limits or not limits[class] then return nil,'CORRUPT' end
+  if used>=limits[class] then return nil,'CAPACITY:'..class end
   if class=='pending' then
    local inbound,refusal,sourceUsed=count('inbound'),count('refusal'),count('source:'..source)
    if not inbound or not refusal or not sourceUsed then return nil,'CORRUPT' end
-   if sourceUsed>=128 then return nil,'CAPACITY:per_source' end
-   if inbound+used>=admissionLimits.inbound then return nil,'CAPACITY:inbound_reserve' end
-   if refusal+used>=admissionLimits.refusal then return nil,'CAPACITY:refusal_reserve' end
+   if sourceUsed>=limits.source then return nil,'CAPACITY:per_source' end
+   if inbound+used>=limits.inbound then return nil,'CAPACITY:inbound_reserve' end
+   if refusal+used>=limits.refusal then return nil,'CAPACITY:refusal_reserve' end
    problem=change('source:'..source,1);if problem then return nil,problem end
   end
  end

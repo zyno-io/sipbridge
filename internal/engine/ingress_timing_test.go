@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"sipbridge/internal/admissionconfig"
 	"strings"
 	"testing"
 	"time"
@@ -190,3 +191,5 @@ func TestIngressRouteTimingOnlyReportsSanitizedScalars(t *testing.T) {
 		})
 	}
 }
+
+const ingressRouteTimeout = admissionconfig.MaxOrdinaryDecisionMS * time.Millisecond

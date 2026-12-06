@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"sipbridge/internal/admissionconfig"
 )
 
 func TestInstanceAdmissionCapacity(t *testing.T) {
@@ -98,4 +100,19 @@ func TestInstanceAdmissionCapacity(t *testing.T) {
 	}
 	create("pod-a-overflow", "pod-a", AdmissionOutbound, "", ErrCapacity)
 	create("pod-b-headroom", "pod-b", AdmissionOutbound, "", nil)
+
+	// Workers can restart with tighter bounds while work admitted under the prior
+	// settings still owns space to settle. Fresh operations use the new bounds.
+	limits := admissionconfig.Defaults()
+	limits.Invite = admissionconfig.Pool{Pending: 2, Source: 1}
+	limits.RedisRefusal = 2
+	store.limits = &limits
+	waiting := create("custom-waiting", "pod-custom", AdmissionPending, "first", nil)
+	create("custom-source-full", "pod-custom", AdmissionPending, "first", ErrCapacity)
+	create("custom-second", "pod-custom", AdmissionPending, "second", nil)
+	create("custom-worker-full", "pod-custom", AdmissionPending, "third", ErrCapacity)
+	limits.RedisRefusal = 1
+	move(waiting, AdmissionRefusal)
+	create("custom-refusal-full", "pod-custom", AdmissionPending, "third", ErrCapacity)
+
 }

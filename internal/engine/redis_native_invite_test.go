@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sipbridge/internal/admissionconfig"
 	"strings"
 	"testing"
 	"time"
@@ -179,7 +180,7 @@ func testRedisNativeInitialInviteJSONDecisionAndRespond(t *testing.T, crossWorke
 	}
 	frame := readControllerEnvelope(t, ctx, ws)
 	presentation := frame.GetRequest()
-	if presentation == nil || presentation.Message.Method != "INVITE" || frame.RemainingBudgetMs <= 2000 || frame.RemainingBudgetMs > control.InviteDecisionBudgetMS {
+	if presentation == nil || presentation.Message.Method != "INVITE" || frame.RemainingBudgetMs <= 2000 || frame.RemainingBudgetMs > admissionconfig.DefaultInviteDecisionMS {
 		t.Fatal("initial INVITE was not presented")
 	}
 	keys = append(keys, "core:context:"+presentation.Snapshot.Context.Id, "core:deadlines:"+presentation.Snapshot.Context.Id)

@@ -9,15 +9,18 @@ import (
 	"strings"
 	"testing"
 
+	"sipbridge/internal/admissionconfig"
 	pb "sipbridge/internal/controlpb"
 	"sipbridge/internal/rediscore"
 )
 
 func TestResidentPhoneAdmissionPools(t *testing.T) {
+	limits := admissionconfig.Defaults()
+	limits.Register = admissionconfig.Pool{Pending: 6, Source: 2}
 	e := &ResidentMemory{
 		phoneDomain: true, maxContexts: 4096,
 		authority: &pb.StateAuthority{PrimaryId: "test"}, deadlineWake: make(chan struct{}, 1),
-		cfg: Config{Process: &pb.ProcessRef{InstanceId: "test", Epoch: "test"}, StateIdentityKey: bytes.Repeat([]byte{1}, 32)},
+		cfg: Config{Limits: &limits, Process: &pb.ProcessRef{InstanceId: "test", Epoch: "test"}, StateIdentityKey: bytes.Repeat([]byte{1}, 32)},
 	}
 	attempt := func(method string, serial int, address string) (*pb.ContextSnapshot, error) {
 		t.Helper()
@@ -31,8 +34,8 @@ func TestResidentPhoneAdmissionPools(t *testing.T) {
 		return e.locateResidentParsed(context.Background(), wire, parsed, nil, true, &pb.FlowRef{SourceIp: address})
 	}
 	var first *pb.ContextSnapshot
-	for i := 0; i < residentPendingLimit; i++ {
-		address := fmt.Sprintf("192.0.2.%d", i/residentSourceLimit+1)
+	for i := 0; i < limits.Register.Pending; i++ {
+		address := fmt.Sprintf("192.0.2.%d", i/limits.Register.Source+1)
 		result, err := attempt("REGISTER", i, address)
 		if err != nil {
 			t.Fatal(err)
@@ -42,7 +45,7 @@ func TestResidentPhoneAdmissionPools(t *testing.T) {
 		}
 	}
 	for _, check := range []struct{ address, reason string }{{"::ffff:192.0.2.1", "per_source"}, {"192.0.2.254", "pending"}} {
-		_, err := attempt("REGISTER", residentPendingLimit, check.address)
+		_, err := attempt("REGISTER", limits.Register.Pending, check.address)
 		var capacity *rediscore.AdmissionCapacityError
 		if !errors.As(err, &capacity) || capacity.Reason != check.reason {
 			t.Fatalf("want %s, got %v", check.reason, err)
@@ -55,11 +58,11 @@ func TestResidentPhoneAdmissionPools(t *testing.T) {
 	e.mu.Lock()
 	e.releaseResidentAdmissionLocked(id, e.admissions[id], false)
 	e.mu.Unlock()
-	if _, err := attempt("REGISTER", residentPendingLimit, "192.0.2.1"); err != nil {
+	if _, err := attempt("REGISTER", limits.Register.Pending, "192.0.2.1"); err != nil {
 		t.Fatalf("released slot was not reusable: %v", err)
 	}
 	stats := e.AdmissionPools(context.Background())
-	if stats[0].Pending != 1024 || stats[0].MaxSource != 128 || stats[1].Pending != 1 || stats[1].MaxSource != 1 {
+	if stats[0].Pending != 6 || stats[0].Limit != 6 || stats[0].MaxSource != 2 || stats[0].SourceLimit != 2 || stats[1].Limit != 1024 || stats[1].Pending != 1 || stats[1].MaxSource != 1 {
 		t.Fatalf("unexpected occupancy: %+v", stats)
 	}
 }

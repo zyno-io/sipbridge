@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sipbridge/internal/admissionconfig"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -14,6 +15,7 @@ import (
 )
 
 type ConnectionConfig struct {
+	Limits  *admissionconfig.Settings
 	Redis   redisclient.Options
 	Profile ProfileConfig
 }
@@ -21,6 +23,7 @@ type ConnectionConfig struct {
 // Connection owns only a lazy client and immutable compatibility metadata.
 // It retains no identity key or local authoritative protocol state.
 type Connection struct {
+	limits                                          *admissionconfig.Settings
 	client                                          *redis.Client
 	root                                            string
 	profile                                         []byte
@@ -52,7 +55,7 @@ func NewConnection(cfg ConnectionConfig) (*Connection, error) {
 	if namespaceBytes == 0 {
 		namespaceBytes = DefaultNamespaceMaxBytes
 	}
-	return &Connection{client: redisclient.New(options, options.PoolSize, nil), root: cfg.Profile.Root, profile: bytes.Clone(binding.Value), authority: proto.Clone(binding.Authority).(*pb.StateAuthority), recordBudget: cfg.Profile.RecordBudget, namespaceContexts: contexts, namespaceBytes: namespaceBytes, instanceAdmission: cfg.Profile.InstanceAdmission, timeout: options.IOTimeout, generation: generation}, nil
+	return &Connection{limits: cfg.Limits, client: redisclient.New(options, options.PoolSize, nil), root: cfg.Profile.Root, profile: bytes.Clone(binding.Value), authority: proto.Clone(binding.Authority).(*pb.StateAuthority), recordBudget: cfg.Profile.RecordBudget, namespaceContexts: contexts, namespaceBytes: namespaceBytes, instanceAdmission: cfg.Profile.InstanceAdmission, timeout: options.IOTimeout, generation: generation}, nil
 }
 
 // AdmissionLimits are immutable profile bounds. The sole process-local phone
@@ -117,7 +120,7 @@ func (c *Connection) Refresh(ctx context.Context) (*Store, error) {
 	if c.instanceAdmission {
 		contexts, namespaceBytes = maxExactInteger, maxExactInteger
 	}
-	return New(c.client, Config{Root: c.root, Profile: c.profile, RecordBudget: c.recordBudget, NamespaceMaxContexts: contexts, NamespaceMaxBytes: namespaceBytes, PrimaryRunID: primary, InstanceAdmission: c.instanceAdmission})
+	return New(c.client, Config{Limits: c.limits, Root: c.root, Profile: c.profile, RecordBudget: c.recordBudget, NamespaceMaxContexts: contexts, NamespaceMaxBytes: namespaceBytes, PrimaryRunID: primary, InstanceAdmission: c.instanceAdmission})
 }
 
 var connectionProbeScript = redis.NewScript(`

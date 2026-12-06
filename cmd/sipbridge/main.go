@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sipbridge/internal/admissionconfig"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -96,6 +97,10 @@ func run() (runErr error) {
 	if err != nil {
 		return err
 	}
+	limits, err := admissionconfig.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
 	stateConfig, err := loadStateConfiguration()
 	if err != nil {
 		return err
@@ -103,7 +108,9 @@ func run() (runErr error) {
 	var binaryConnection *rediscore.Connection
 	var authority *pb.StateAuthority
 	if stateConfig.Backend == redisBackend {
-		binaryConnection, err = rediscore.NewConnection(stateConfig.binaryConnectionConfig())
+		connectionConfig := stateConfig.binaryConnectionConfig()
+		connectionConfig.Limits = limits
+		binaryConnection, err = rediscore.NewConnection(connectionConfig)
 		if err != nil {
 			return err
 		}
@@ -202,7 +209,7 @@ func run() (runErr error) {
 	if authPolicy != nil {
 		capabilities = append(capabilities, engine.LocalChallengeCapability)
 	}
-	server, err := control.NewServer(control.Config{Process: process, TLS: controlSecurity.TLS, Authenticator: controlSecurity.Authenticator, AllowPlain: controlSecurity.AllowPlain, AllowedURIs: controlSecurity.AllowedURIs, Capabilities: capabilities, StateAuthority: authority, StateBackend: stateBackend, DialogIDKey: stateConfig.NamespaceKey, InboundAuthPolicy: authPolicy, OnMessage: func(peer *control.Peer, envelope *pb.Envelope) error {
+	server, err := control.NewServer(control.Config{Limits: limits, Process: process, TLS: controlSecurity.TLS, Authenticator: controlSecurity.Authenticator, AllowPlain: controlSecurity.AllowPlain, AllowedURIs: controlSecurity.AllowedURIs, Capabilities: capabilities, StateAuthority: authority, StateBackend: stateBackend, DialogIDKey: stateConfig.NamespaceKey, InboundAuthPolicy: authPolicy, OnMessage: func(peer *control.Peer, envelope *pb.Envelope) error {
 		if envelope.GetWrite() != nil {
 			return ingress.Write(peer, envelope)
 		}
@@ -251,7 +258,7 @@ func run() (runErr error) {
 	if err != nil {
 		return err
 	}
-	ingressOptions := engine.IngressOptions{PreferredController: *initialController, SourceIP: sourceIP, Capture: sipCapture,
+	ingressOptions := engine.IngressOptions{Limits: limits, PreferredController: *initialController, SourceIP: sourceIP, Capture: sipCapture,
 		MethodPolicy: methodPolicy, AuthPolicy: authPolicy, OnFlowClosed: func(flow *pb.FlowRef) {
 			if stateNative != nil {
 				stateNative.FlowClosed(flow)
@@ -270,7 +277,7 @@ func run() (runErr error) {
 	admissionCounters := &engine.AdmissionCounters{}
 	ingressOptions.AdmissionCounters = admissionCounters
 	ingress = engine.NewIngress(process, server, *advertise, 4096, ingressOptions)
-	engineConfig := engine.Config{AdmissionCounters: admissionCounters, Process: process, Capture: sipCapture, AdvertiseAddress: *advertise, PlainAdvertiseAddress: plainAdvertisement, ContactURI: *contact, OpenNetwork: ingress.OpenNetwork, LiveFlow: ingress.LiveFlow, StateIdentityKey: stateConfig.NamespaceKey}
+	engineConfig := engine.Config{Limits: limits, AdmissionCounters: admissionCounters, Process: process, Capture: sipCapture, AdvertiseAddress: *advertise, PlainAdvertiseAddress: plainAdvertisement, ContactURI: *contact, OpenNetwork: ingress.OpenNetwork, LiveFlow: ingress.LiveFlow, StateIdentityKey: stateConfig.NamespaceKey}
 	var enqueueDriverIncident func(rediscore.DriverDiagnostic)
 	if hub != nil && binaryConnection != nil {
 		var stopReporter func()

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sipbridge/internal/admissionconfig"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,7 +20,6 @@ import (
 	"github.com/emiago/sipgo/sip/portable"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
-	"sipbridge/internal/control"
 	pb "sipbridge/internal/controlpb"
 )
 
@@ -50,7 +50,7 @@ func runNativeTLSCall(t *testing.T, controller *websocket.Conn, hello *pb.Sessio
 	testBudget := 12 * time.Second
 	socketBudget := 8 * time.Second
 	if timeoutInitial {
-		decisionWindow := control.InviteDecisionBudgetMS * time.Millisecond
+		decisionWindow := admissionconfig.DefaultInviteDecisionMS * time.Millisecond
 		testBudget = decisionWindow + 6*time.Second
 		socketBudget = decisionWindow + 3*time.Second
 	}
@@ -179,7 +179,7 @@ func runNativeTLSCall(t *testing.T, controller *websocket.Conn, hello *pb.Sessio
 	final := readResidentFinal(t, reader, 1)
 	origin := portable.RestoreMessage([]byte(initial), "tls", "", "")
 	if timeoutInitial {
-		if elapsed := time.Since(started); elapsed < control.InviteDecisionBudgetMS*time.Millisecond {
+		if elapsed := time.Since(started); elapsed < admissionconfig.DefaultInviteDecisionMS*time.Millisecond {
 			t.Fatalf("initial INVITE timed out too early: %v", elapsed)
 		}
 		requireResidentStatus(t, final, 503)

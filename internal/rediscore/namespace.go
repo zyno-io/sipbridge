@@ -38,7 +38,7 @@ func (s *Store) RetireContext(ctx context.Context, id Identity, revision uint64,
 // It charges logical string bytes and fixed eight-byte sorted-set scores; it is
 // not a Redis allocator measurement. All checks precede the caller's writes.
 const namespaceScript = admissionScript + `
-local function nsPlan(capacity,context,creating,retiring,inc,owner,term,revision,total,reserved,indexes,maxContexts,maxBytes,spend,creditDelta,automatic,recordMaximum,instance,class,source)
+local function nsPlan(capacity,context,creating,retiring,inc,owner,term,revision,total,reserved,indexes,maxContexts,maxBytes,spend,creditDelta,automatic,recordMaximum,instance,class,source,admissionLimits)
  if not redis.acl_check_cmd('HLEN',capacity) then return nil,'AUTHORITY' end
  if not kind(capacity,'hash') then return nil,'CORRUPT' end
  local cap=redis.call('HMGET',capacity,'contexts','bytes');local exists=cap[1] or cap[2]
@@ -49,7 +49,7 @@ local function nsPlan(capacity,context,creating,retiring,inc,owner,term,revision
  local names={'incarnation','owner','term','revision','bytes','reserved','index_bytes'}
  local old=redis.call('HMGET',context,unpack(names));local oldLimitText=redis.call('HGET',context,'credit_limit');local oldLimit=oldLimitText and number(oldLimitText) or 0;local oldCharge=0
  local oldAdmission=redis.call('HGET',context,'admission')
- local admission,problem=admissionPlan(capacity,oldAdmission,creating,retiring,instance,class,source)
+ local admission,problem=admissionPlan(capacity,oldAdmission,creating,retiring,instance,class,source,admissionLimits)
  if problem then return nil,problem end
  if admission.value and admission.value~=oldAdmission and not redis.acl_check_cmd('HSET',context,'admission',admission.value) then return nil,'AUTHORITY' end
  if oldLimitText and (not oldLimit or oldLimit==0) then return nil,'CORRUPT' end

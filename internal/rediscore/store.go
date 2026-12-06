@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sipbridge/internal/admissionconfig"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +44,7 @@ const (
 // record, reservation and index bytes. Full native admission accounting and
 // profile binding are required before a serving adapter can use this store.
 type Config struct {
+	Limits               *admissionconfig.Settings
 	Root                 string
 	Profile              []byte
 	RecordBudget         int64
@@ -53,6 +55,7 @@ type Config struct {
 }
 
 type Store struct {
+	limits            *admissionconfig.Settings
 	client            *redis.Client
 	root              string
 	profile           []byte
@@ -75,7 +78,7 @@ func New(client *redis.Client, cfg Config) (*Store, error) {
 		cfg.RecordBudget <= 0 || cfg.RecordBudget > maxExactInteger || cfg.NamespaceMaxContexts < 1 || cfg.NamespaceMaxContexts > maxExactInteger || cfg.NamespaceMaxBytes < 1 || cfg.NamespaceMaxBytes > maxExactInteger || !validPrimary(cfg.PrimaryRunID) {
 		return nil, ErrAuthority
 	}
-	return &Store{client: client, root: cfg.Root, profile: bytes.Clone(cfg.Profile), maxBytes: cfg.RecordBudget, primary: cfg.PrimaryRunID, namespaceContexts: cfg.NamespaceMaxContexts, namespaceBytes: cfg.NamespaceMaxBytes, instanceAdmission: cfg.InstanceAdmission}, nil
+	return &Store{limits: cfg.Limits, client: client, root: cfg.Root, profile: bytes.Clone(cfg.Profile), maxBytes: cfg.RecordBudget, primary: cfg.PrimaryRunID, namespaceContexts: cfg.NamespaceMaxContexts, namespaceBytes: cfg.NamespaceMaxBytes, instanceAdmission: cfg.InstanceAdmission}, nil
 }
 
 // Identity is a logical context and application authority, never a socket or
@@ -531,6 +534,9 @@ func (s *Store) Commit(ctx context.Context, p Publication) (uint64, error) {
 		}
 		cancelHintID, cancelHintExpiry = hint.ID, strconv.FormatInt(expires, 10)
 	}
+	limits := s.limits.Resolve()
+	args = append(args, limits.Invite.Pending, limits.Invite.Source, limits.RedisInbound, limits.RedisOutbound,
+		limits.RedisRefusal, limits.NativeRefusal, limits.RedisStandalone)
 	args = append(args, cancelHintID, cancelHintExpiry, targetAttachment, admission.Instance, string(admission.Class), admission.Source, mode, targetOwner, targetTerm, spend, terminal, p.CreditDelta, s.namespaceContexts, s.namespaceBytes, resultField, hint, udpWorker, udpHint, s.primary)
 	result, err := commitScript.Run(ctx, s.client, keys, args...).Slice()
 	if err != nil {
@@ -714,7 +720,7 @@ local timerBase=outputBase+16*outputCount; local hasTimers=ARGV[timerBase]
 if hasTimers~='0' and hasTimers~='1' then return fail('CORRUPT') end
 local timerCount=hasTimers=='1' and number(ARGV[timerBase+8]) or 0
 if not timerCount or timerCount>128 or (hasTimers=='1' and timerCount==0) or #KEYS~=4+outputCount+(hasTimers=='1' and 6 or 0) then return fail('CORRUPT') end
-local selectorBase=timerBase+(hasTimers=='1' and 9+3*timerCount or 1);local selectorCount=number(ARGV[selectorBase]);if not selectorCount or selectorCount>128 or #ARGV~=selectorBase+3*selectorCount+19 then return fail('CORRUPT') end
+local selectorBase=timerBase+(hasTimers=='1' and 9+3*timerCount or 1);local selectorCount=number(ARGV[selectorBase]);if not selectorCount or selectorCount>128 or #ARGV~=selectorBase+3*selectorCount+26 then return fail('CORRUPT') end
 local clock=redis.call('TIME'); local now=tonumber(clock[1])*1000+math.floor(tonumber(clock[2])/1000)
 if deadline<=now then return fail('EXPIRED') end
 local total=number(v[5]); local seen={}; local pending={}; local inputBytes=0
@@ -847,7 +853,10 @@ if resultField~='' and not redis.acl_check_cmd('PUBLISH',resultChannel,resultHin
 local udpWorker=ARGV[#ARGV-2];local udpHint=ARGV[#ARGV-1];local udpChannel=root..'core:wake:'..udpWorker
 if (udpWorker=='')~=(udpHint=='') or (udpWorker~='' and (not ref(udpWorker) or #udpWorker>190 or udpWorker=='results' or #udpHint>585)) then return fail('CORRUPT') end
 if udpWorker~='' and not redis.acl_check_cmd('PUBLISH',udpChannel,udpHint) then return refuse('AUTHORITY','udp-wake-acl') end
-local ns;ns,problem=nsPlan(KEYS[#KEYS],KEYS[2],creating,terminal,ARGV[2],nextOwner,nextTerm,next,total,reserved,indexes,number(ARGV[#ARGV-6]),number(ARGV[#ARGV-5]),spend=='1',creditDelta,false,maximum,ARGV[#ARGV-15],ARGV[#ARGV-14],ARGV[#ARGV-13]);if problem then return refuse(problem,'namespace') end
+local ns;ns,problem=nsPlan(KEYS[#KEYS],KEYS[2],creating,terminal,ARGV[2],nextOwner,nextTerm,next,total,reserved,indexes,number(ARGV[#ARGV-6]),number(ARGV[#ARGV-5]),spend=='1',creditDelta,false,maximum,ARGV[#ARGV-15],ARGV[#ARGV-14],ARGV[#ARGV-13],{
+ pending=number(ARGV[#ARGV-25]),source=number(ARGV[#ARGV-24]),inbound=number(ARGV[#ARGV-23]),
+ outbound=number(ARGV[#ARGV-22]),refusal=number(ARGV[#ARGV-21]),nativerefusal=number(ARGV[#ARGV-20]),standalone=number(ARGV[#ARGV-19])
+ });if problem then return refuse(problem,'namespace') end
 if total+number(ns.reserved)>maximum then return fail('CAPACITY') end
 if not redis.acl_check_cmd('HSET',KEYS[2],'incarnation',ARGV[2],'owner',nextOwner,'term',nextTerm,'revision',next,'bytes',string.format('%.0f',total),'reserved',ns.reserved) then return refuse('AUTHORITY','context-acl') end
 local cancelHintID=ARGV[#ARGV-18];local cancelHintExpiry=ARGV[#ARGV-17]

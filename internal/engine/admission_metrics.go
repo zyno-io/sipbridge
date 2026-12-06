@@ -89,7 +89,8 @@ func (e *ResidentMemory) AdmissionPools(_ context.Context) []AdmissionPoolStatis
 	}
 	result := make([]AdmissionPoolStatistics, 0, len(pools))
 	for _, pool := range pools {
-		stat := AdmissionPoolStatistics{Pool: string(pool), Limit: residentPendingLimit, SourceLimit: residentSourceLimit}
+		limits := pendingPool(e.cfg.Limits.Resolve(), pool)
+		stat := AdmissionPoolStatistics{Pool: string(pool), Limit: limits.Pending, SourceLimit: limits.Source}
 		if pending := e.pendingPools[pool]; pending != nil {
 			stat.Pending = pending.total
 			for _, count := range pending.sources {
@@ -115,9 +116,10 @@ func (e *RedisNative) AdmissionPools(ctx context.Context) []AdmissionPoolStatist
 	instance := nativeIdentity(e.cfg.StateIdentityKey, "admission-instance", e.cfg.Process.GetInstanceId())
 	pending, source, err := store.PendingAdmissionUsage(ctx, instance)
 	if err == nil {
+		limits := e.cfg.Limits.Resolve().Invite
 		result = append(result, AdmissionPoolStatistics{
-			Pool: string(admissionInvite), Pending: pending, Limit: residentPendingLimit,
-			MaxSource: source, SourceLimit: residentSourceLimit,
+			Pool: string(admissionInvite), Pending: pending, Limit: limits.Pending,
+			MaxSource: source, SourceLimit: limits.Source,
 		})
 	}
 	return result

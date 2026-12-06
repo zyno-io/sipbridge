@@ -84,17 +84,19 @@ func (e *ResidentMemory) locateResidentParsed(ctx context.Context, wire []byte, 
 	}
 	source := normalizedAdmissionSource(flow.GetSourceIp())
 	pool := poolForMethod(string(request.Method))
+	limits := e.cfg.Limits.Resolve()
+	poolLimits := pendingPool(limits, pool)
 	pending := e.pendingPools[pool]
 	total := e.classCounts[residentPending]
 	var exceeded string
 	switch {
-	case pending != nil && pending.sources[source] >= residentSourceLimit:
+	case pending != nil && pending.sources[source] >= poolLimits.Source:
 		exceeded = "per_source"
-	case pending != nil && pending.total >= residentPendingLimit:
+	case pending != nil && pending.total >= poolLimits.Pending:
 		exceeded = "pending"
 	case total+e.classCounts[residentInbound] >= e.maxContexts:
 		exceeded = "inbound_reserve"
-	case total+e.classCounts[residentRefusal] >= residentRefusalLimit:
+	case total+e.classCounts[residentRefusal] >= limits.ResidentRefusal:
 		exceeded = "refusal_reserve"
 	case e.admissionCounts[callID] >= stateAdmissionLimit:
 		exceeded = "call_id"
@@ -117,7 +119,7 @@ func (e *ResidentMemory) locateResidentParsed(ctx context.Context, wire []byte, 
 	}
 	expires := now.Add(time.Duration(stateAdmissionMS) * time.Millisecond)
 	if direct {
-		expires = requestDecisionDeadline(ctx, initialInvite(parsed))
+		expires = requestDecisionDeadline(ctx, e.cfg.Limits, initialInvite(parsed))
 	}
 	e.admissions[id] = residentAdmission{pool: pool, callID: callID, source: source, wireHash: hash, expires: expires}
 	e.admissionByWire[hash] = id

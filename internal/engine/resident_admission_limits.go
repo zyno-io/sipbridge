@@ -4,15 +4,25 @@ import (
 	"net/netip"
 
 	"github.com/emiago/sipgo/sip/portable"
-	"sipbridge/internal/rediscore"
+	"sipbridge/internal/admissionconfig"
 )
 
 const (
-	residentPendingLimit       = rediscore.PendingAdmissionLimit
-	residentSourceLimit        = rediscore.SourceAdmissionLimit
-	residentRefusalLimit       = 4096
-	residentNativeRefusalLimit = 1024
+	residentRefusalLimit = admissionconfig.DefaultResidentRefusal
 )
+
+func pendingPool(limits admissionconfig.Settings, pool admissionPool) admissionconfig.Pool {
+	switch pool {
+	case admissionRegister:
+		return limits.Register
+	case admissionSubscribe:
+		return limits.Subscribe
+	case admissionInvite:
+		return limits.Invite
+	default:
+		return limits.Other
+	}
+}
 
 type residentAdmissionClass uint8
 

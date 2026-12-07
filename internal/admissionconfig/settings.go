@@ -22,11 +22,12 @@ type Pool struct {
 }
 
 type Settings struct {
-	Register, Subscribe, Invite, Other           Pool
-	ResidentRefusal, RedisRefusal, NativeRefusal int
-	RedisInbound, RedisOutbound, RedisStandalone int
-	ControlPending, ControlRetained              int
-	InviteDecisionMS, OrdinaryDecisionMS         int
+	Register, Subscribe, Invite, Other               Pool
+	ResidentRefusal, RedisRefusal, NativeRefusal     int
+	RedisInbound, RedisOutbound, RedisStandalone     int
+	FlowLimit, UDPQueue, WriteLimit, RefusalReceipts int
+	ControlPending, ControlRetained                  int
+	InviteDecisionMS, OrdinaryDecisionMS             int
 }
 
 func Defaults() Settings {
@@ -36,6 +37,7 @@ func Defaults() Settings {
 		ResidentRefusal: DefaultResidentRefusal, RedisRefusal: 2048, NativeRefusal: 1024,
 		RedisInbound: 1024, RedisOutbound: 1024, RedisStandalone: 512,
 		ControlPending: 4096, ControlRetained: 8192,
+		FlowLimit: 4096, UDPQueue: 128, WriteLimit: 128, RefusalReceipts: 4096,
 		InviteDecisionMS: DefaultInviteDecisionMS, OrdinaryDecisionMS: MaxOrdinaryDecisionMS,
 	}
 }
@@ -77,6 +79,10 @@ func Load(get func(string) string) (*Settings, error) {
 		{"REDIS_INBOUND_LIMIT", &limits.RedisInbound, 1 << 20},
 		{"REDIS_OUTBOUND_LIMIT", &limits.RedisOutbound, 1 << 20},
 		{"REDIS_STANDALONE_LIMIT", &limits.RedisStandalone, 1 << 20},
+		{"FLOW_LIMIT", &limits.FlowLimit, 1 << 20},
+		{"UDP_QUEUE_LIMIT", &limits.UDPQueue, 1 << 20},
+		{"WRITE_LIMIT", &limits.WriteLimit, 1 << 20},
+		{"REFUSAL_RECEIPT_LIMIT", &limits.RefusalReceipts, 1 << 20},
 		{"CONTROL_PENDING_LIMIT", &limits.ControlPending, 1 << 20},
 		{"CONTROL_RETAINED_LIMIT", &limits.ControlRetained, 1 << 20},
 		{"INVITE_DECISION_TIMEOUT_MS", &limits.InviteDecisionMS, MaxInviteDecisionMS},

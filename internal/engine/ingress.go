@@ -122,14 +122,18 @@ type Ingress struct {
 
 // IngressStatistics contains aggregate operational evidence without SIP data.
 type IngressStatistics struct {
-	FlowRejected    uint64
-	TLSFailed       uint64
-	InvalidMessages uint64
-	MethodRejected  uint64
+	FlowRejected                                                                uint64
+	TLSFailed                                                                   uint64
+	InvalidMessages                                                             uint64
+	MethodRejected                                                              uint64
+	Flows, FlowLimit, Connections, UDPQueued, UDPQueueLimit, Writes, WriteLimit int
 }
 
 func (i *Ingress) Statistics() IngressStatistics {
-	return IngressStatistics{FlowRejected: i.flowRejected.Load(), TLSFailed: i.tlsFailed.Load(), InvalidMessages: i.invalidMessages.Load(), MethodRejected: i.methodRejected.Load()}
+	i.mu.Lock()
+	flows := len(i.flows)
+	i.mu.Unlock()
+	return IngressStatistics{Flows: flows, FlowLimit: i.max, Connections: len(i.slots), UDPQueued: len(i.messages), UDPQueueLimit: cap(i.messages), Writes: len(i.writes), WriteLimit: cap(i.writes), FlowRejected: i.flowRejected.Load(), TLSFailed: i.tlsFailed.Load(), InvalidMessages: i.invalidMessages.Load(), MethodRejected: i.methodRejected.Load()}
 }
 
 type IngressOptions struct {
@@ -156,7 +160,8 @@ func NewIngress(process *pb.ProcessRef, server *control.Server, listener string,
 	if selected.AuthPolicy != nil {
 		authPolicy = proto.Clone(selected.AuthPolicy).(*pb.InboundAuthPolicy)
 	}
-	return &Ingress{limits: selected.Limits, admissionCounters: selected.AdmissionCounters, process: process, control: server, listener: listener, preferred: selected.PreferredController, sourceIP: append(net.IP(nil), selected.SourceIP...), capture: selected.Capture, onRouteTiming: selected.OnRouteTiming, onFlowClosed: selected.OnFlowClosed, directRequest: selected.DirectRequest, directCompletion: selected.DirectCompletion, directReject: selected.DirectReject, methodPolicy: selected.MethodPolicy, authPolicy: authPolicy, max: max, slots: make(chan struct{}, max), writes: make(chan struct{}, 128), flows: make(map[string]*physicalFlow), peers: make(map[string]*physicalFlow), messages: make(chan struct{}, 128), drainWake: make(chan struct{}, 1)}
+	limits := selected.Limits.Resolve()
+	return &Ingress{limits: selected.Limits, admissionCounters: selected.AdmissionCounters, process: process, control: server, listener: listener, preferred: selected.PreferredController, sourceIP: append(net.IP(nil), selected.SourceIP...), capture: selected.Capture, onRouteTiming: selected.OnRouteTiming, onFlowClosed: selected.OnFlowClosed, directRequest: selected.DirectRequest, directCompletion: selected.DirectCompletion, directReject: selected.DirectReject, methodPolicy: selected.MethodPolicy, authPolicy: authPolicy, max: max, slots: make(chan struct{}, max), writes: make(chan struct{}, limits.WriteLimit), flows: make(map[string]*physicalFlow), peers: make(map[string]*physicalFlow), messages: make(chan struct{}, limits.UDPQueue), drainWake: make(chan struct{}, 1)}
 }
 
 func (i *Ingress) Serve(ctx context.Context, listener net.Listener, cfg *tls.Config) error {
@@ -837,6 +842,7 @@ func (i *Ingress) Write(peer *control.Peer, envelope *pb.Envelope) error {
 		go func() { defer func() { <-i.writes }(); _ = i.writeCommitted(peer, envelope) }()
 		return nil
 	default:
+		i.admissionCounters.record(admissionOther, "write_capacity")
 		return peer.Send(&pb.Envelope{CorrelationId: envelope.CorrelationId, Payload: &pb.Envelope_Delivery{Delivery: &pb.DeliveryResult{Outcome: pb.DeliveryResult_NOT_WRITTEN, Error: "write capacity"}}})
 	}
 }

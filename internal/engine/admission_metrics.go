@@ -65,7 +65,7 @@ func (c *AdmissionCounters) Snapshot() map[AdmissionEvent]uint64 {
 	for _, pool := range []admissionPool{admissionRegister, admissionSubscribe, admissionInvite, admissionOther} {
 		for _, reason := range []string{"per_source", "pending", "inbound_reserve", "refusal_reserve", "context_capacity",
 			"call_id", "execution_capacity", "native_refusal_capacity", "decision_unavailable", "decision_timeout",
-			"udp_queue", "connection_capacity", "flow_capacity"} {
+			"udp_queue", "connection_capacity", "flow_capacity", "write_capacity"} {
 			key := AdmissionEvent{Pool: string(pool), Reason: reason}
 			if _, exists := snapshot[key]; !exists {
 				snapshot[key] = 0

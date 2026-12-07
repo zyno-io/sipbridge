@@ -11,8 +11,6 @@ import (
 	pb "sipbridge/internal/controlpb"
 )
 
-const residentRefusalDispositionLimit = 4096
-
 var errResidentRefusalDuplicate = errors.New("settled native refusal duplicate")
 
 type residentRefusalDisposition struct {
@@ -52,7 +50,7 @@ func (e *ResidentMemory) compactResidentRefusalLocked(c *residentContext, now ti
 		bytes := int64(256+len(selector)) + residentFlowBytes(tx.flow)
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		if len(e.refusalDispositions) >= residentRefusalDispositionLimit || e.transactions[selector] != c ||
+		if len(e.refusalDispositions) >= e.cfg.Limits.Resolve().RefusalReceipts || e.transactions[selector] != c ||
 			e.bytes+e.reserved+bytes-c.bytes-c.reserved > e.maxBytes {
 			return false
 		}

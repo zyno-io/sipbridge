@@ -276,7 +276,7 @@ func run() (runErr error) {
 	}
 	admissionCounters := &engine.AdmissionCounters{}
 	ingressOptions.AdmissionCounters = admissionCounters
-	ingress = engine.NewIngress(process, server, *advertise, 4096, ingressOptions)
+	ingress = engine.NewIngress(process, server, *advertise, limits.FlowLimit, ingressOptions)
 	engineConfig := engine.Config{Limits: limits, AdmissionCounters: admissionCounters, Process: process, Capture: sipCapture, AdvertiseAddress: *advertise, PlainAdvertiseAddress: plainAdvertisement, ContactURI: *contact, OpenNetwork: ingress.OpenNetwork, LiveFlow: ingress.LiveFlow, StateIdentityKey: stateConfig.NamespaceKey}
 	var enqueueDriverIncident func(rediscore.DriverDiagnostic)
 	if hub != nil && binaryConnection != nil {
@@ -337,6 +337,17 @@ func run() (runErr error) {
 			stats := ingress.Statistics()
 			fmt.Fprintf(w, "zt_sipbridge_ingress_rejected_total %d\nzt_sipbridge_tls_handshake_failures_total %d\nzt_sipbridge_invalid_messages_total %d\n", stats.FlowRejected, stats.TLSFailed, stats.InvalidMessages)
 			fmt.Fprintf(w, "zt_sipbridge_method_rejected_total %d\n", stats.MethodRejected)
+			for _, count := range []struct {
+				resource    string
+				used, limit int
+			}{
+				{"connections", stats.Connections, stats.FlowLimit},
+				{"flows", stats.Flows, stats.FlowLimit},
+				{"udp_messages", stats.UDPQueued, stats.UDPQueueLimit},
+				{"writes", stats.Writes, stats.WriteLimit},
+			} {
+				fmt.Fprintf(w, "zt_sipbridge_transport_used{resource=%q} %d\nzt_sipbridge_transport_limit{resource=%q} %d\n", count.resource, count.used, count.resource, count.limit)
+			}
 			writeNativeMetrics(w, stateNative)
 			writeAdmissionMetrics(r.Context(), w, stateNative, admissionCounters)
 			writeControlCapacityMetrics(w, server.RPCStatistics())

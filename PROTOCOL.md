@@ -1038,7 +1038,7 @@ are in [Runtime](docs/runtime.md#business-selection-and-subscriptions).
 | Opaque dialog ID | `d1` followed by a hex directory digest and two dot-separated unpadded base64url components, at most 506 ASCII bytes. |
 | Hello / writer | At most 5 seconds / at most 2 seconds including token waiting. |
 | Ingress and decision | Defaults to 10 seconds for direct fresh initial INVITE and 2 seconds otherwise. Includes UDP queueing, routing and decision. Workers can configure the ordinary budget within the 2-second wire ceiling and the fresh INVITE budget within its 30-second wire ceiling. Route lookup allows at most two redirects without repeating a ProcessRef. |
-| Decision envelopes | `request` for a fresh initial INVITE and `requestDecision` can carry up to 10,000 ms. The receiver applies the original pending procedure deadline to each decision. |
+| Decision envelopes | `request` for a fresh initial INVITE and `requestDecision` can carry up to 30,000 ms. The receiver applies the original pending procedure deadline to each decision. |
 | Commands | Up to 40 seconds only with negotiated command-budget capability. |
 | Heartbeat defaults | One second interval; six seconds without valid correlated reply. |
 | Control sessions / claim records | At most 64 sessions; 256 claim records by default, configurable through 4,096, never below session cap. |

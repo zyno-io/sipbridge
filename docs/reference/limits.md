@@ -25,14 +25,14 @@ allocated up front. The exact rules are in
 | Control sessions | 64 |
 | Controller instance IDs remembered | 256 |
 | Memory of a closed session's connection attempt, and of late replies | 5 minutes |
-| Pending RPCs / total pending and remembered late replies per session | 4,096 / 8,192 |
+| Pending RPCs / total pending and remembered late replies per session | 4,096 / 8,192 by default. Set with `SIPBRIDGE_CONTROL_PENDING_LIMIT` and `SIPBRIDGE_CONTROL_RETAINED_LIMIT`. |
 
 ## Requests, decisions and commands
 
 | Item | Bound |
 | --- | --- |
 | Time to answer a `request` with a decision | By default, 10 seconds from arrival for a fresh initial INVITE and 2 seconds otherwise. Set `SIPBRIDGE_INVITE_DECISION_TIMEOUT_MS` (1–30,000) and `SIPBRIDGE_DECISION_TIMEOUT_MS` (1–2,000). An expired decision produces `503`. |
-| `remainingBudgetMs` | Up to 10,000 ms on a fresh initial INVITE presentation and on `requestDecision`. The stored procedure deadline governs each decision. Other ordinary requests are capped at 2,000 ms. |
+| `remainingBudgetMs` | Up to 30,000 ms on a fresh initial INVITE presentation and on `requestDecision`. The stored procedure deadline governs each decision. Other ordinary requests are capped at 2,000 ms. |
 | `remainingBudgetMs` for a `command` | 40,000 ms |
 | `admission` block | 4 KiB |
 | Error text in a stored command result | 4 KiB (memory state; longer text is truncated) |

@@ -5,7 +5,7 @@
   "sha256": {
     "cmd/sipbridge-state-inspect/main.go": "723d70e14e6cbba1109d243cdbea2aac26e7f623ca9e5599d313279d619ef271",
     "dependencies/sipgo.sha256": "07e761f123f1b6e823b6fce0f6e19aaafa04acee3a7908ce7c4228d407d0c984",
-    "internal/engine/ingress.go": "17af99453b8264f796d63962d85cfd079240c61f54085210036a068a7f2c50ac",
+    "internal/engine/ingress.go": "7e6f74116f24926f0d36eeae46e2f5a92718e8b3beea085e85e89492454ddd0c",
     "internal/engine/ingress_drain.go": "609141a4935ac3456f3a22d38e5ddc5f40e03e8d6495138bcf081422c6c4ff0c",
     "internal/engine/native_client_cancel.go": "12b02ee364e82c5e0f99f4f0ca6b0e8c1879c5d26c4d25072bd0caf8980317b5",
     "internal/engine/native_client_transition.go": "3971def345bdcda4caa59226c665f0ef63200948ebdd52b7a495defb0057a538",

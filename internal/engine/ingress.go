@@ -476,7 +476,12 @@ func (i *Ingress) routeWithinParsed(ctx context.Context, flow *physicalFlow, mes
 		reject(503)
 		return
 	}
-	peers := i.control.ReadyPeers()
+	var peers []*control.Peer
+	if i.directRequest != nil && initialInvite(parsed) {
+		peers = i.control.CallAdmissionPeers()
+	} else {
+		peers = i.control.ReadyPeers()
+	}
 	if len(peers) == 0 {
 		timing.Outcome = "no-ready-peer"
 		if i.stateWriter != nil && i.stateReject != nil {

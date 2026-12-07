@@ -365,6 +365,17 @@ The controller reconnects with bounded backoff while the endpoint remains authen
 Capabilities describe negotiated behavior, not runtime readiness; `session.status`
 separately states retained/binding readiness and new-work classes. Process drain
 uses the bounded lifecycle below, not an unimplemented inventory protocol.
+
+After native completion has had a chance to handle retained transactions, first
+presentation of a fresh, untagged INVITE requires an established controller
+session with `retainedReady`, `bindingsReady` and `admitCalls` set. This check
+precedes selection of the preferred controller. If no eligible session remains,
+native refuses the new INVITE with SIP 503. A draining controller withdraws
+fresh-call admission by clearing `admitCalls` while keeping its retained-work
+readiness. Existing dialog routing and REGISTER/SUBSCRIBE selection continue to
+use their own rules. A request already selected when status changes retains its
+original decision path and deadline.
+
 For the selected runtimes without controller reattachment, Status is authenticated
 controller intent, not native publication authority. Accepting it performs no
 backend lease probe. Backend readiness, exact-term heartbeat renewal and each

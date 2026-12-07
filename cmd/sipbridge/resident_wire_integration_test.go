@@ -69,6 +69,8 @@ func runNativeTLSCall(t *testing.T, controller *websocket.Conn, hello *pb.Sessio
 	}
 	present := make(chan uint32, 8)
 	acknowledged := make(chan struct{}, 1)
+	drainStatusObserved := make(chan struct{})
+	const drainBarrier = "call-drain-barrier"
 	failures := make(chan error, 1)
 	defer func() {
 		if t.Failed() {
@@ -151,6 +153,10 @@ func runNativeTLSCall(t *testing.T, controller *websocket.Conn, hello *pb.Sessio
 				}
 			case *pb.Envelope_Ping:
 				reply(&pb.Envelope{Payload: &pb.Envelope_Pong{Pong: body.Ping}})
+			case *pb.Envelope_Pong:
+				if frame.CorrelationId == drainBarrier && body.Pong.GetNonce() == drainBarrier {
+					close(drainStatusObserved)
+				}
 			}
 		}
 	}()
@@ -171,7 +177,11 @@ func runNativeTLSCall(t *testing.T, controller *websocket.Conn, hello *pb.Sessio
 	}
 	phone := dial()
 	reader := bufio.NewReader(phone)
-	initial := fmt.Sprintf("INVITE sip:service@example.test SIP/2.0\r\nVia: SIP/2.0/TLS phone.example.test:5061;branch=z9hG4bK-resident-wire;rport\r\nFrom: <sip:phone@example.test>;tag=phone\r\nTo: <sip:service@example.test>\r\nCall-ID: resident-wire-%s\r\nCSeq: 1 INVITE\r\nContact: <sip:phone@phone.example.test:5061;transport=tls>\r\nMax-Forwards: 70\r\nContent-Length: 0\r\n\r\n", uuid.NewString())
+	invite := func(seq uint32) string {
+		id := uuid.NewString()
+		return fmt.Sprintf("INVITE sip:service@example.test SIP/2.0\r\nVia: SIP/2.0/TLS phone.example.test:5061;branch=z9hG4bK-resident-%s;rport\r\nFrom: <sip:phone@example.test>;tag=phone\r\nTo: <sip:service@example.test>\r\nCall-ID: resident-wire-%s\r\nCSeq: %d INVITE\r\nContact: <sip:phone@phone.example.test:5061;transport=tls>\r\nMax-Forwards: 70\r\nContent-Length: 0\r\n\r\n", id, id, seq)
+	}
+	initial := invite(1)
 	started := time.Now()
 	if _, err := phone.Write([]byte(initial)); err != nil {
 		t.Fatal(err)
@@ -224,6 +234,36 @@ func runNativeTLSCall(t *testing.T, controller *websocket.Conn, hello *pb.Sessio
 		t.Fatal("initial ACK was not committed")
 	}
 	if initialOnly {
+		if err := send(&pb.Envelope{CorrelationId: uuid.NewString(), Payload: &pb.Envelope_Status{Status: &pb.SessionStatus{
+			RetainedReady: true, BindingsReady: true, AdmitSubscriptions: true, Draining: true,
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := send(&pb.Envelope{CorrelationId: drainBarrier, Payload: &pb.Envelope_Ping{Ping: &pb.Heartbeat{Nonce: drainBarrier}}}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-drainStatusObserved:
+		case err := <-failures:
+			t.Fatal(err)
+		case <-ctx.Done():
+			t.Fatal("controller drain status was not observed")
+		}
+		const freshSequence = 4
+		fresh := invite(freshSequence)
+		if _, err := phone.Write([]byte(fresh)); err != nil {
+			t.Fatal(err)
+		}
+		rejected := readResidentFinal(t, reader, freshSequence)
+		requireResidentStatus(t, rejected, 503)
+		refusalACK, err := portable.BuildNon2xxACK(portable.RestoreMessage([]byte(fresh), "tls", "", ""), portable.RestoreMessage(rejected, "tls", "", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := phone.Write(refusalACK.WireBytes()); err != nil {
+			t.Fatal(err)
+		}
+
 		bye, buildErr := portable.BuildDialogRequest(remote, sip.BYE, 2, nil, "z9hG4bK-resident-post-bye")
 		if buildErr != nil {
 			t.Fatal(buildErr)

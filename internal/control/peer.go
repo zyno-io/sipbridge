@@ -199,6 +199,15 @@ func (s *Server) HasReadyPeer() bool {
 }
 
 func (s *Server) ReadyPeers() []*Peer {
+	return s.readyPeers(false)
+}
+
+// CallAdmissionPeers lists ready controllers accepting fresh INVITEs.
+func (s *Server) CallAdmissionPeers() []*Peer {
+	return s.readyPeers(true)
+}
+
+func (s *Server) readyPeers(requireCallAdmission bool) []*Peer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	peers := make([]*Peer, 0)
@@ -208,7 +217,8 @@ func (s *Server) ReadyPeers() []*Peer {
 			continue
 		}
 		p.mu.Lock()
-		ready := p.status.GetRetainedReady() && p.status.GetBindingsReady()
+		ready := p.status.GetRetainedReady() && p.status.GetBindingsReady() &&
+			(!requireCallAdmission || p.status.GetAdmitCalls())
 		p.mu.Unlock()
 		if ready {
 			peers = append(peers, &Peer{p})

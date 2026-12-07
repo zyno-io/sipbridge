@@ -29,7 +29,7 @@ func residentDirectRequest(t *testing.T, e *ResidentMemory, peer *control.Peer, 
 	}
 	envelope := readControllerEnvelope(t, ctx, conn)
 	request := envelope.GetRequest()
-	if request == nil || envelope.RemainingBudgetMs == 0 || envelope.RemainingBudgetMs > 2000 {
+	if request == nil || envelope.RemainingBudgetMs == 0 || int64(envelope.RemainingBudgetMs) > requestPresentationBudget(request) {
 		t.Fatal("missing bounded one-shot request notification", envelope)
 	}
 	return request

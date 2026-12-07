@@ -24,6 +24,10 @@ runtime reports these:
 | `zt_sipbridge_tls_handshake_failures_total` | Failed public TLS handshakes. |
 | `zt_sipbridge_invalid_messages_total` | Public SIP messages that failed framing or parsing, or exceeded 64 KiB. |
 | `zt_sipbridge_method_rejected_total` | Local `405` responses from `--allow-register=false` / `--allow-subscribe=false`. |
+| `zt_sipbridge_admission_pending`, `zt_sipbridge_admission_pending_limit` | Pending decisions and their ceiling by worker and pool. Completion reserves may be binding earlier. |
+| `zt_sipbridge_admission_max_source_pending`, `zt_sipbridge_admission_source_limit` | The highest current pending count for any one source, with the source ceiling. Source addresses are excluded. |
+| `zt_sipbridge_admission_rejected_total`, `zt_sipbridge_admission_timeouts_total` | Refusals by pool and reason, and timeouts by pool. Each event emits a warning. |
+| `zt_sipbridge_control_max_pending`, `zt_sipbridge_control_pending_limit`, `zt_sipbridge_control_max_retained`, `zt_sipbridge_control_retained_limit`, `zt_sipbridge_control_rejected_total` | Maximum occupancy across the worker's control connections, the corresponding session limits and refusals. |
 | `zt_sipbridge_runtime_*` | Go runtime: `gomaxprocs`, `goroutines`, GC CPU seconds and cycles, heap allocation and live heap bytes. |
 | `sipbridge_state_codec_*_total` | Stored-record encoding and decoding: operations, bytes, seconds and failures, labeled by fixed record `kind` and `operation`. |
 | `zt_sipbridge_capture_dropped_total` | Capture records dropped because the queue was full. Only with capture enabled. |
@@ -44,6 +48,11 @@ starts, and labels use fixed vocabularies; no metric contains SIP, account or
 call identities. A rising `ingress_rejected` count means the instance is at its
 connection limit; a rising `capture_dropped` count means the collector is not
 keeping up.
+
+For each admission rejection, the worker emits a warning with the fixed pool
+and reason, without SIP wire data or peer addresses. Pending INVITE occupancy
+reads the existing Redis counters when metrics are collected, and is absent
+when the Redis sample cannot be read.
 
 ## Structured stdout events
 

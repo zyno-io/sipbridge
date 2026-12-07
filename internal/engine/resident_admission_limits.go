@@ -4,14 +4,21 @@ import (
 	"net/netip"
 
 	"github.com/emiago/sipgo/sip/portable"
+	"sipbridge/internal/admissionconfig"
 )
 
-const (
-	residentPendingLimit       = 128
-	residentSourceLimit        = 32
-	residentRefusalLimit       = 1024
-	residentNativeRefusalLimit = 1024
-)
+func pendingPool(limits admissionconfig.Settings, pool admissionPool) admissionconfig.Pool {
+	switch pool {
+	case admissionRegister:
+		return limits.Register
+	case admissionSubscribe:
+		return limits.Subscribe
+	case admissionInvite:
+		return limits.Invite
+	default:
+		return limits.Other
+	}
+}
 
 type residentAdmissionClass uint8
 
@@ -45,15 +52,22 @@ func (e *ResidentMemory) releaseResidentAdmissionLocked(id string, admission res
 	e.deadlines.remove(residentDeadlineKey{kind: residentAdmissionDeadline, contextID: id})
 	if !transferred {
 		e.classCounts[residentPending]--
-		e.releaseResidentSourceLocked(admission.source)
+		e.releaseResidentPendingLocked(admission.pool, admission.source)
 	}
 }
 
-func (e *ResidentMemory) releaseResidentSourceLocked(source string) {
+type residentPendingPool struct {
+	total   int
+	sources map[string]int
+}
+
+func (e *ResidentMemory) releaseResidentPendingLocked(pool admissionPool, source string) {
+	pending := e.pendingPools[pool]
+	pending.total--
 	if source != "" {
-		e.pendingSources[source]--
-		if e.pendingSources[source] == 0 {
-			delete(e.pendingSources, source)
+		pending.sources[source]--
+		if pending.sources[source] == 0 {
+			delete(pending.sources, source)
 		}
 	}
 }
@@ -63,7 +77,7 @@ func (e *ResidentMemory) changeResidentAdmissionLocked(c *residentContext, next 
 		e.classCounts[c.admissionClass]--
 	}
 	if c.admissionClass == residentPending {
-		e.releaseResidentSourceLocked(c.admissionSource)
+		e.releaseResidentPendingLocked(c.admissionPool, c.admissionSource)
 		c.admissionSource = ""
 	}
 	c.admissionClass = next

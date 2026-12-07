@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sipbridge/internal/admissionconfig"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,10 +53,30 @@ type udpRouteKey struct {
 	callID string
 }
 
-// One ordinary control-operation window includes queueing, lookup and redirects.
-const ingressRouteTimeout = 2 * time.Second
+// The original window includes queueing, lookup and redirects.
+func requestDecisionDeadline(parent context.Context, limits *admissionconfig.Settings, freshInvite bool) time.Time {
+	until := time.Now().Add(limits.Resolve().DecisionBudget(freshInvite))
+	return minTime(deadlineOr(parent, until), until)
+}
+
+func initialInvite(parsed sip.Message) bool {
+	request, ok := parsed.(*sip.Request)
+	return ok && request.IsInvite() && request.To() != nil && tag(request.To().Params) == ""
+}
+
+func requestPresentationBudget(request *pb.RequestPresented) int64 {
+	message := request.GetMessage()
+	if message.GetMethod() == "INVITE" && message.GetStatus() == 0 {
+		to := message.GetAddresses()["to"].GetValues()
+		if len(to) > 0 && to[0].GetParams()["tag"] == "" {
+			return admissionconfig.MaxInviteDecisionMS
+		}
+	}
+	return admissionconfig.MaxOrdinaryDecisionMS
+}
 
 type Ingress struct {
+	limits           *admissionconfig.Settings
 	process          *pb.ProcessRef
 	control          *control.Server
 	listener         string
@@ -95,21 +116,29 @@ type Ingress struct {
 	drainWake        chan struct{}
 	drainHintCount   atomic.Int64
 	drainReports     atomic.Int64
+
+	admissionCounters *AdmissionCounters
 }
 
 // IngressStatistics contains aggregate operational evidence without SIP data.
 type IngressStatistics struct {
-	FlowRejected    uint64
-	TLSFailed       uint64
-	InvalidMessages uint64
-	MethodRejected  uint64
+	FlowRejected                                                                uint64
+	TLSFailed                                                                   uint64
+	InvalidMessages                                                             uint64
+	MethodRejected                                                              uint64
+	Flows, FlowLimit, Connections, UDPQueued, UDPQueueLimit, Writes, WriteLimit int
 }
 
 func (i *Ingress) Statistics() IngressStatistics {
-	return IngressStatistics{FlowRejected: i.flowRejected.Load(), TLSFailed: i.tlsFailed.Load(), InvalidMessages: i.invalidMessages.Load(), MethodRejected: i.methodRejected.Load()}
+	i.mu.Lock()
+	flows := len(i.flows)
+	i.mu.Unlock()
+	return IngressStatistics{Flows: flows, FlowLimit: i.max, Connections: len(i.slots), UDPQueued: len(i.messages), UDPQueueLimit: cap(i.messages), Writes: len(i.writes), WriteLimit: cap(i.writes), FlowRejected: i.flowRejected.Load(), TLSFailed: i.tlsFailed.Load(), InvalidMessages: i.invalidMessages.Load(), MethodRejected: i.methodRejected.Load()}
 }
 
 type IngressOptions struct {
+	Limits              *admissionconfig.Settings
+	AdmissionCounters   *AdmissionCounters
 	DirectRequest       func(context.Context, *control.Peer, *pb.FlowRef, *pb.SipMessage, sip.Message, portable.Message) error
 	DirectCompletion    func(context.Context, *pb.FlowRef, *pb.SipMessage, sip.Message, portable.Message) (bool, error)
 	DirectReject        func(context.Context, *pb.FlowRef, *pb.SipMessage, uint32, sip.Message, portable.Message) error
@@ -131,7 +160,8 @@ func NewIngress(process *pb.ProcessRef, server *control.Server, listener string,
 	if selected.AuthPolicy != nil {
 		authPolicy = proto.Clone(selected.AuthPolicy).(*pb.InboundAuthPolicy)
 	}
-	return &Ingress{process: process, control: server, listener: listener, preferred: selected.PreferredController, sourceIP: append(net.IP(nil), selected.SourceIP...), capture: selected.Capture, onRouteTiming: selected.OnRouteTiming, onFlowClosed: selected.OnFlowClosed, directRequest: selected.DirectRequest, directCompletion: selected.DirectCompletion, directReject: selected.DirectReject, methodPolicy: selected.MethodPolicy, authPolicy: authPolicy, max: max, slots: make(chan struct{}, max), writes: make(chan struct{}, 128), flows: make(map[string]*physicalFlow), peers: make(map[string]*physicalFlow), messages: make(chan struct{}, 128), drainWake: make(chan struct{}, 1)}
+	limits := selected.Limits.Resolve()
+	return &Ingress{limits: selected.Limits, admissionCounters: selected.AdmissionCounters, process: process, control: server, listener: listener, preferred: selected.PreferredController, sourceIP: append(net.IP(nil), selected.SourceIP...), capture: selected.Capture, onRouteTiming: selected.OnRouteTiming, onFlowClosed: selected.OnFlowClosed, directRequest: selected.DirectRequest, directCompletion: selected.DirectCompletion, directReject: selected.DirectReject, methodPolicy: selected.MethodPolicy, authPolicy: authPolicy, max: max, slots: make(chan struct{}, max), writes: make(chan struct{}, limits.WriteLimit), flows: make(map[string]*physicalFlow), peers: make(map[string]*physicalFlow), messages: make(chan struct{}, limits.UDPQueue), drainWake: make(chan struct{}, 1)}
 }
 
 func (i *Ingress) Serve(ctx context.Context, listener net.Listener, cfg *tls.Config) error {
@@ -164,6 +194,7 @@ func (i *Ingress) Serve(ctx context.Context, listener net.Listener, cfg *tls.Con
 			go func() { defer func() { <-i.slots }(); i.connection(ctx, conn, cfg) }()
 		default:
 			i.flowRejected.Add(1)
+			i.admissionCounters.record(admissionOther, "connection_capacity")
 			conn.Close()
 		}
 	}
@@ -324,7 +355,7 @@ func (i *Ingress) route(parent context.Context, flow *physicalFlow, message *pb.
 }
 
 func (i *Ingress) routeParsed(parent context.Context, flow *physicalFlow, message *pb.SipMessage, parsed sip.Message, observation ...state.LocalDrainObservation) {
-	ctx, cancel := context.WithTimeout(parent, ingressRouteTimeout)
+	ctx, cancel := context.WithDeadline(parent, requestDecisionDeadline(parent, i.limits, i.directRequest != nil && initialInvite(parsed)))
 	defer cancel()
 	i.routeWithinParsed(ctx, flow, message, parsed, func(status int, parsed sip.Message, native portable.Message) {
 		i.rejectParsed(parent, flow, message, status, parsed, native)
@@ -422,6 +453,9 @@ func (i *Ingress) routeWithinParsed(ctx context.Context, flow *physicalFlow, mes
 		timing.CompletionProbeMS = ingressElapsedMS(probeStarted)
 		if err != nil {
 			timing.Outcome = "completion-error"
+			if errors.Is(err, rediscore.ErrCapacity) || errors.Is(err, state.ErrCapacity) {
+				i.admissionCounters.record(poolForMethod(message.GetMethod()), "context_capacity")
+			}
 			var protocol *ingestError
 			if errors.As(err, &protocol) {
 				reject(int(protocol.status))
@@ -471,11 +505,19 @@ func (i *Ingress) routeWithinParsed(ctx context.Context, flow *physicalFlow, mes
 		if err := i.directRequest(ctx, peer, flow.ref, message, parsed, native); err != nil {
 			timing.Outcome = "decision-notification-error"
 			var protocol *ingestError
-			if errors.As(err, &protocol) {
+			var capacity *rediscore.AdmissionCapacityError
+			switch {
+			case errors.As(err, &capacity):
+				i.admissionCounters.record(poolForMethod(message.GetMethod()), capacity.Reason)
+				reject(503)
+			case errors.Is(err, rediscore.ErrCapacity), errors.Is(err, state.ErrCapacity):
+				i.admissionCounters.record(poolForMethod(message.GetMethod()), "context_capacity")
+				reject(503)
+			case errors.As(err, &protocol):
 				reject(int(protocol.status))
-			} else if ingressReadUnavailable(err) {
+			case ingressReadUnavailable(err):
 				unavailable()
-			} else if !ingressOutcomeUnknown(err) {
+			case !ingressOutcomeUnknown(err):
 				reject(503)
 			}
 			return
@@ -585,9 +627,10 @@ func (i *Ingress) routeUDPParsed(parent context.Context, flow *physicalFlow, mes
 	select {
 	case i.messages <- struct{}{}:
 	default:
+		i.admissionCounters.record(poolForMethod(message.GetMethod()), "udp_queue")
 		return false
 	}
-	ctx, cancel := context.WithTimeout(parent, ingressRouteTimeout)
+	ctx, cancel := context.WithDeadline(parent, requestDecisionDeadline(parent, i.limits, i.directRequest != nil && initialInvite(parsed)))
 	key := udpRouteKey{flow: flow, callID: callID}
 	done := make(chan struct{})
 	i.mu.Lock()
@@ -701,6 +744,9 @@ func (i *Ingress) rejectWithinParsed(ctx context.Context, flow *physicalFlow, me
 			return // Missing native arbitration is not no-admission evidence.
 		} else {
 			err := i.rejectNative(ctx, flow.ref, message, uint32(status), parsed, native)
+			if errors.Is(err, rediscore.ErrCapacity) || errors.Is(err, state.ErrCapacity) {
+				i.admissionCounters.record(poolForMethod(message.GetMethod()), "native_refusal_capacity")
+			}
 			if errors.Is(err, state.ErrNotFound) && !ingressOutcomeUnknown(err) {
 				i.rejectStatelessWithinParsed(ctx, flow, message, 481, true, parsed)
 			}
@@ -796,6 +842,7 @@ func (i *Ingress) Write(peer *control.Peer, envelope *pb.Envelope) error {
 		go func() { defer func() { <-i.writes }(); _ = i.writeCommitted(peer, envelope) }()
 		return nil
 	default:
+		i.admissionCounters.record(admissionOther, "write_capacity")
 		return peer.Send(&pb.Envelope{CorrelationId: envelope.CorrelationId, Payload: &pb.Envelope_Delivery{Delivery: &pb.DeliveryResult{Outcome: pb.DeliveryResult_NOT_WRITTEN, Error: "write capacity"}}})
 	}
 }
@@ -903,6 +950,7 @@ func (i *Ingress) addStream(conn net.Conn, host string, port int, network string
 	}
 	if len(i.flows) >= i.max {
 		i.flowRejected.Add(1)
+		i.admissionCounters.record(admissionOther, "flow_capacity")
 		return nil, errors.New("flow capacity")
 	}
 	i.flows[ref.ConnectionId] = flow
@@ -945,6 +993,7 @@ func (i *Ingress) packetFlow(remote net.Addr) (*physicalFlow, error) {
 		return nil, errors.New("SIP ingress draining")
 	}
 	if len(i.flows) >= i.max {
+		i.admissionCounters.record(admissionOther, "flow_capacity")
 		return nil, errors.New("flow capacity")
 	}
 	host, portText, err := net.SplitHostPort(remote.String())

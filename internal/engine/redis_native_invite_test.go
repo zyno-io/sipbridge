@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sipbridge/internal/admissionconfig"
 	"strings"
 	"testing"
 	"time"
@@ -177,8 +178,9 @@ func testRedisNativeInitialInviteJSONDecisionAndRespond(t *testing.T, crossWorke
 	if err = e.ReceiveRequestParsed(ctx, peer, flow, &pb.SipMessage{Wire: message.WireBytes()}, nil, message); err != nil {
 		t.Fatal(err)
 	}
-	presentation := readControllerEnvelope(t, ctx, ws).GetRequest()
-	if presentation == nil || presentation.Message.Method != "INVITE" {
+	frame := readControllerEnvelope(t, ctx, ws)
+	presentation := frame.GetRequest()
+	if presentation == nil || presentation.Message.Method != "INVITE" || frame.RemainingBudgetMs <= 2000 || frame.RemainingBudgetMs > admissionconfig.DefaultInviteDecisionMS {
 		t.Fatal("initial INVITE was not presented")
 	}
 	keys = append(keys, "core:context:"+presentation.Snapshot.Context.Id, "core:deadlines:"+presentation.Snapshot.Context.Id)
@@ -213,6 +215,10 @@ func testRedisNativeInitialInviteJSONDecisionAndRespond(t *testing.T, crossWorke
 		if ack.ApplicationLease.Term != presentation.Snapshot.ApplicationLeaseTerm || !proto.Equal(other.StateAuthority(), e.StateAuthority()) {
 			t.Fatal("workers did not share the actual application term and native authority")
 		}
+	}
+	if !crossWorker && !existingBye {
+		// An initial INVITE must remain decidable after the old two-second cutoff.
+		time.Sleep(2100 * time.Millisecond)
 	}
 	decision := residentDirectDecision(presentation, 1, 0)
 	accepted := residentSendDecision(t, ctx, ws, ack.SessionId, "defer", decision)

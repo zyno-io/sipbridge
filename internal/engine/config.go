@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"mime"
+	"sipbridge/internal/admissionconfig"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ const DialogContinuityCapability = control.DialogContinuityCapability
 const LocalChallengeCapability = control.LocalChallengeCapability
 
 type Config struct {
+	Limits                                              *admissionconfig.Settings
 	Process                                             *pb.ProcessRef
 	Capture                                             *capture.Exporter
 	AdvertiseAddress, PlainAdvertiseAddress, ContactURI string
@@ -29,6 +31,7 @@ type Config struct {
 	InspectCommitted                                    func(context.Context, *pb.FlowWrite) *pb.DeliveryResult
 	WriteNativeRetry                                    func(context.Context, *pb.FlowRef, []byte, time.Time) error
 	OnNativeDriverDiagnostic                            func(rediscore.DriverDiagnostic)
+	AdmissionCounters                                   *AdmissionCounters
 }
 
 func sameProcess(a, b *pb.ProcessRef) bool {

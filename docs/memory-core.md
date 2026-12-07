@@ -211,6 +211,12 @@ finals/ACK, SUBSCRIBE state and required NOTIFY completion are unchanged.
 
 ## What lives in memory
 
+REGISTER, SUBSCRIBE and fresh INVITE have independent pending pools. Each
+pool allows 128 decisions per observed source address and 1,024 per worker.
+Other initial methods in standalone Memory use their own pool. An exact
+reservation transfers its pool charge to the published pending context and
+frees it on decision, cancellation or expiry.
+
 A request waiting for a controller decision reserves room for either outcome.
 It counts toward the inbound limit and the limit for refusals after controller
 admission. The per-source limit uses the address sipbridge sees on the network.

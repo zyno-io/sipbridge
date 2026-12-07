@@ -32,6 +32,7 @@ type redisNative struct {
 	mu                sync.Mutex
 	closed            bool
 	work              chan struct{}
+	decisionWork      chan struct{}
 	eventWork         chan struct{}
 	events            map[redisNativeEventKey]struct{}
 	resultWaiters     map[rediscore.ResultHint]*nativeResultWaiter
@@ -55,7 +56,7 @@ func newRedisNative(parent context.Context, cfg Config, connection *rediscore.Co
 	}
 	ctx, cancel := context.WithCancel(parent)
 	e := &redisNative{cfg: cfg, control: server, connection: connection, worker: worker, ctx: ctx, cancel: cancel,
-		work: make(chan struct{}, 48), eventWork: make(chan struct{}, 8), events: make(map[redisNativeEventKey]struct{}, 8), resultWaiters: make(map[rediscore.ResultHint]*nativeResultWaiter)}
+		work: make(chan struct{}, 48), decisionWork: make(chan struct{}, cfg.Limits.Resolve().Invite.Pending), eventWork: make(chan struct{}, 8), events: make(map[redisNativeEventKey]struct{}, 8), resultWaiters: make(map[rediscore.ResultHint]*nativeResultWaiter)}
 	e.cfg.Process = proto.Clone(cfg.Process).(*pb.ProcessRef)
 	e.cfg.StateIdentityKey = append([]byte(nil), cfg.StateIdentityKey...)
 	if cfg.WriteNativeRetry != nil {

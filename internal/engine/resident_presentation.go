@@ -19,7 +19,7 @@ func (e *ResidentMemory) presentResident(parent context.Context, peer *control.P
 	if ctx.Err() == nil {
 		remaining := time.Until(deadline).Milliseconds()
 		if remaining > 0 {
-			reply, err := peer.Call(ctx, &pb.Envelope{RemainingBudgetMs: uint32(min(2000, remaining)), Payload: &pb.Envelope_Request{Request: presentation}})
+			reply, err := peer.Call(ctx, &pb.Envelope{RemainingBudgetMs: uint32(min(requestPresentationBudget(presentation), remaining)), Payload: &pb.Envelope_Request{Request: presentation}})
 			if err == nil {
 				result := reply.GetResult()
 				accepted = result != nil && result.Error == "" && (result.Certainty == pb.OperationResult_ACCEPTED || result.Certainty == pb.OperationResult_COMPLETED)
@@ -35,7 +35,7 @@ func (e *ResidentMemory) presentResident(parent context.Context, peer *control.P
 
 // A presentation failure competes with a controller response under the same
 // context lock; it may select a 503 only while the original transaction remains open.
-func (e *ResidentMemory) failResidentPresentation(c *residentContext, requestID string) error {
+func (e *ResidentMemory) failResidentPresentation(c *residentContext, requestID string, failure ...string) error {
 	c.mu.Lock()
 	tx := c.transactions[c.requests[requestID]]
 	if tx == nil || tx.command != nil || tx.native.Phase == portable.Completed || tx.native.Phase == portable.Confirmed || tx.native.Phase == portable.Terminated {
@@ -118,6 +118,13 @@ func (e *ResidentMemory) failResidentPresentation(c *residentContext, requestID 
 	_ = e.scheduleResidentTransactionLocked(c, tx, effects)
 	e.retireResidentTransactionLocked(c, tx)
 	c.mu.Unlock()
+	rejected := "decision_unavailable"
+	if len(failure) != 0 {
+		rejected = failure[0]
+	} else if !time.Now().Before(tx.presentDeadline) {
+		rejected = "decision_timeout"
+	}
+	e.cfg.AdmissionCounters.record(poolForMethod(string(origin.Method)), rejected)
 	e.dispatchResidentTimerOutputs(writes)
 	return nil
 }

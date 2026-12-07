@@ -172,7 +172,7 @@ func (e *ResidentMemory) rejectParsed(ctx context.Context, flow *pb.FlowRef, mes
 		return err
 	}
 	e.mu.Lock()
-	valid := !e.closed && e.classCounts[residentNativeRefusal] < residentNativeRefusalLimit && e.contexts[id] == nil
+	valid := !e.closed && e.classCounts[residentNativeRefusal] < e.cfg.Limits.Resolve().NativeRefusal && e.contexts[id] == nil
 	valid = valid && !e.residentSelectorOccupiedLocked(selectors)
 	if valid {
 		e.contexts[id] = c

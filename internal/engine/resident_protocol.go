@@ -83,10 +83,7 @@ func (e *ResidentMemory) prepareResidentServerParsed(in *pb.OwnerIngest, deadlin
 	}
 	localTag := nativeDialogTag(e.cfg.StateIdentityKey, "resident-tag", in.Context.State.Incarnation, in.Context.Id)
 	requestID := "r-" + e.id("resident-request", in.Context.State.Incarnation, in.Context.Id, string(in.Wire))[:48]
-	presentDeadline := now.Add(2 * time.Second)
-	if deadline.Before(presentDeadline) {
-		presentDeadline = deadline
-	}
+	presentDeadline := minTime(deadline, now.Add(e.cfg.Limits.Resolve().DecisionBudget(initialInvite(request))))
 	tx, effects, err := residentStartServerParsed(message, in.Flow, in.Application, localTag, requestID, presentDeadline, now.UnixMilli(), request)
 	if err != nil {
 		return nil, nil, nil, err

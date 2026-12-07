@@ -29,7 +29,7 @@ func (e *redisNative) receiveInitialInvite(parent context.Context, peer *control
 	if err != nil || !facts.IsRequest || facts.Method != sip.INVITE || facts.ToTag != "" {
 		return errors.New("fresh initial INVITE required")
 	}
-	deadline := minTime(deadlineOr(parent, time.Now().Add(2*time.Second)), time.Now().Add(2*time.Second))
+	deadline := requestDecisionDeadline(parent, e.cfg.Limits, true)
 	ctx, cancel, store, err := e.operation(parent, deadline)
 	if err != nil {
 		return err
@@ -57,7 +57,7 @@ func (e *redisNative) receiveInitialInvite(parent context.Context, peer *control
 		}
 		return current.NativeCallId
 	})
-	if err := peer.Send(&pb.Envelope{CorrelationId: uuid.NewString(), RemainingBudgetMs: uint32(min(2000, remaining)), Payload: &pb.Envelope_Request{Request: presentation}}); err != nil {
+	if err := peer.SendWithin(ctx, &pb.Envelope{CorrelationId: uuid.NewString(), RemainingBudgetMs: uint32(min(requestPresentationBudget(presentation), remaining)), Payload: &pb.Envelope_Request{Request: presentation}}); err != nil {
 		e.cfg.Capture.Bind(captureContextKey(ref), "")
 		return err
 	}

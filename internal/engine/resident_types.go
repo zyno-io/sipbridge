@@ -38,7 +38,7 @@ type ResidentMemory struct {
 	admissionByWire     map[[32]byte]string
 	admissionCounts     map[string]int
 	classCounts         [residentNativeRefusal + 1]int
-	pendingSources      map[string]int
+	pendingPools        map[admissionPool]*residentPendingPool
 	refusalDispositions map[string]residentRefusalDisposition
 	admissionSerial     uint64
 	deadlines           residentDeadlines
@@ -62,6 +62,7 @@ type ResidentMemory struct {
 type residentContext struct {
 	admissionClass        residentAdmissionClass
 	admissionSource       string
+	admissionPool         admissionPool
 	applicationCapability *control.ApplicationCapability
 	receiptPins           int
 	reservedOutputs       int
@@ -97,6 +98,7 @@ type residentContext struct {
 }
 
 type residentAdmission struct {
+	pool     admissionPool
 	callID   string
 	source   string
 	wireHash [32]byte

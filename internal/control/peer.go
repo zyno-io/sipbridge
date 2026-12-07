@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -10,6 +11,25 @@ import (
 	"google.golang.org/protobuf/proto"
 	pb "sipbridge/internal/controlpb"
 )
+
+type RPCStatistics struct {
+	MaxPending, PendingLimit, MaxRetained, RetainedLimit int
+	Rejected                                             uint64
+}
+
+func (s *Server) RPCStatistics() RPCStatistics {
+	limits := s.cfg.Limits.Resolve()
+	stats := RPCStatistics{PendingLimit: limits.ControlPending, RetainedLimit: limits.ControlRetained, Rejected: s.rpcCapacityRejected.Load()}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for session := range s.all {
+		session.mu.Lock()
+		stats.MaxPending = max(stats.MaxPending, len(session.pending))
+		stats.MaxRetained = max(stats.MaxRetained, len(session.pending)+len(session.expired))
+		session.mu.Unlock()
+	}
+	return stats
+}
 
 // Peer is one fenced, authenticated Controller session. It never owns SIP contexts.
 type Peer struct{ session *session }
@@ -36,6 +56,20 @@ func (p *Peer) Process() *pb.ProcessRef   { return proto.Clone(p.session.process
 func (p *Peer) SessionID() string         { return p.session.id }
 func (p *Peer) Context() context.Context  { return p.session.ctx }
 func (p *Peer) Send(e *pb.Envelope) error { return p.session.write(e) }
+
+// SendWithin spends the caller's budget while waiting for the bounded wire writer.
+func (p *Peer) SendWithin(ctx context.Context, e *pb.Envelope) error {
+	invoked := time.Now()
+	s := p.session
+	transport, cancel := context.WithTimeout(s.ctx, s.server.cfg.WriteTimeout)
+	defer cancel()
+	if err := s.acquireWrite(ctx, transport); err != nil {
+		return err
+	}
+	defer s.releaseWrite()
+	return s.writeAdmitted(transport, ctx, e, invoked)
+}
+
 func (p *Peer) HasCapability(capability string) bool {
 	return slices.Contains(p.session.capabilities, capability)
 }
@@ -57,8 +91,12 @@ func (p *Peer) Call(ctx context.Context, e *pb.Envelope) (*pb.Envelope, error) {
 			delete(s.expired, id)
 		}
 	}
-	if len(s.pending) >= 128 || len(s.expired) >= 1024 {
+	pending, retained := len(s.pending), len(s.pending)+len(s.expired)
+	limits := s.server.cfg.Limits.Resolve()
+	if pending >= limits.ControlPending || retained >= limits.ControlRetained {
 		s.mu.Unlock()
+		s.server.rpcCapacityRejected.Add(1)
+		slog.Warn("SIP control RPC rejected", "reason", "control_rpc_capacity", "pending", pending, "retained", retained)
 		return nil, errors.New("control RPC capacity")
 	}
 	if _, exists := s.pending[e.CorrelationId]; exists {

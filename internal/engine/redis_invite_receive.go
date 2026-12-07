@@ -41,7 +41,7 @@ func receiveRedisInvite(ctx context.Context, store *rediscore.Store, in redisReg
 	if !facts.IsRequest || facts.Method != sip.INVITE || facts.ToTag != "" || facts.CallID != in.Context.State.CallId || in.Message.Transport() != in.Flow.Transport || in.Message.Source() != net.JoinHostPort(in.Flow.SourceIp, strconv.Itoa(int(in.Flow.SourcePort))) {
 		return nil, errors.New("invalid initial INVITE identity")
 	}
-	until := minTime(in.Deadline, now.Add(2*time.Second))
+	until := in.Deadline
 	transaction, effects, err := nativeServerStart(in.Message, in.LocalTag, now.UnixMilli())
 	if err != nil {
 		return nil, err

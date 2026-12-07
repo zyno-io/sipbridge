@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"sipbridge/internal/admissionconfig"
 )
 
 func TestInstanceAdmissionCapacity(t *testing.T) {
@@ -49,7 +51,7 @@ func TestInstanceAdmissionCapacity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i := 0; i < 32; i++ {
+	for i := 0; i < SourceAdmissionLimit; i++ {
 		create(fmt.Sprintf("pending-%d", i), "pod-a", AdmissionPending, "source", nil)
 	}
 	create("overflow", "pod-a", AdmissionPending, "source", ErrCapacity)
@@ -58,6 +60,13 @@ func TestInstanceAdmissionCapacity(t *testing.T) {
 	move(created[0], AdmissionRefusal)
 	move(created[1], AdmissionInbound)
 	create("source-capacity-reclaimed", "pod-a", AdmissionPending, "source", nil)
+	if pending, maxSource, err := store.PendingAdmissionUsage(ctx, "pod-a"); err != nil || pending != SourceAdmissionLimit || maxSource != SourceAdmissionLimit-1 {
+		t.Fatalf("unexpected worker pending/source counts: %d/%d, %v", pending, maxSource, err)
+	}
+	for i := 0; i < PendingAdmissionLimit; i++ {
+		create(fmt.Sprintf("total-%d", i), "pod-total", AdmissionPending, fmt.Sprintf("source-%d", i/SourceAdmissionLimit), nil)
+	}
+	create("total-overflow", "pod-total", AdmissionPending, "new-source", ErrCapacity)
 	if err := store.RetireContext(ctx, created[0], 2, deadline, true); err != nil {
 		t.Fatal(err)
 	}
@@ -91,4 +100,19 @@ func TestInstanceAdmissionCapacity(t *testing.T) {
 	}
 	create("pod-a-overflow", "pod-a", AdmissionOutbound, "", ErrCapacity)
 	create("pod-b-headroom", "pod-b", AdmissionOutbound, "", nil)
+
+	// Workers can restart with tighter bounds while work admitted under the prior
+	// settings still owns space to settle. Fresh operations use the new bounds.
+	limits := admissionconfig.Defaults()
+	limits.Invite = admissionconfig.Pool{Pending: 2, Source: 1}
+	limits.RedisRefusal = 2
+	store.limits = &limits
+	waiting := create("custom-waiting", "pod-custom", AdmissionPending, "first", nil)
+	create("custom-source-full", "pod-custom", AdmissionPending, "first", ErrCapacity)
+	create("custom-second", "pod-custom", AdmissionPending, "second", nil)
+	create("custom-worker-full", "pod-custom", AdmissionPending, "third", ErrCapacity)
+	limits.RedisRefusal = 1
+	move(waiting, AdmissionRefusal)
+	create("custom-refusal-full", "pod-custom", AdmissionPending, "third", ErrCapacity)
+
 }

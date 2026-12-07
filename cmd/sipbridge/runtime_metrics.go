@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"runtime"
 	"runtime/metrics"
+	"sipbridge/internal/control"
 	"sipbridge/internal/engine"
 	"sipbridge/internal/execution"
 )
@@ -31,6 +33,30 @@ func writeRuntimeMetrics(w io.Writer) {
 			fmt.Fprintf(w, "%s %g\n", observations[index].output, sample.Value.Float64())
 		}
 	}
+}
+
+func writeAdmissionMetrics(ctx context.Context, w io.Writer, runtime interface{}, counters *engine.AdmissionCounters) {
+	if source, ok := runtime.(interface {
+		AdmissionPools(context.Context) []engine.AdmissionPoolStatistics
+	}); ok {
+		for _, s := range source.AdmissionPools(ctx) {
+			fmt.Fprintf(w, "zt_sipbridge_admission_pending{pool=%q} %d\nzt_sipbridge_admission_pending_limit{pool=%q} %d\n", s.Pool, s.Pending, s.Pool, s.Limit)
+			fmt.Fprintf(w, "zt_sipbridge_admission_max_source_pending{pool=%q} %d\nzt_sipbridge_admission_source_limit{pool=%q} %d\n", s.Pool, s.MaxSource, s.Pool, s.SourceLimit)
+		}
+	}
+	for event, count := range counters.Snapshot() {
+		if event.Reason == "decision_timeout" {
+			fmt.Fprintf(w, "zt_sipbridge_admission_timeouts_total{pool=%q} %d\n", event.Pool, count)
+		} else {
+			fmt.Fprintf(w, "zt_sipbridge_admission_rejected_total{pool=%q,reason=%q} %d\n", event.Pool, event.Reason, count)
+		}
+	}
+}
+
+func writeControlCapacityMetrics(w io.Writer, stats control.RPCStatistics) {
+	fmt.Fprintf(w, "zt_sipbridge_control_max_pending %d\nzt_sipbridge_control_pending_limit %d\n", stats.MaxPending, stats.PendingLimit)
+	fmt.Fprintf(w, "zt_sipbridge_control_max_retained %d\nzt_sipbridge_control_retained_limit %d\n", stats.MaxRetained, stats.RetainedLimit)
+	fmt.Fprintf(w, "zt_sipbridge_control_rejected_total %d\n", stats.Rejected)
 }
 
 // Legacy statistic families are optional. A runtime without their collectors

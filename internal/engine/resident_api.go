@@ -34,6 +34,7 @@ func (e *ResidentMemory) Handle(peer *control.Peer, envelope *pb.Envelope) error
 	case work <- struct{}{}:
 	default:
 		e.mu.Unlock()
+		e.cfg.AdmissionCounters.record(admissionOther, "execution_capacity")
 		return peer.Send(&pb.Envelope{CorrelationId: envelope.CorrelationId, Payload: &pb.Envelope_Result{Result: &pb.OperationResult{Certainty: pb.OperationResult_NOT_ACCEPTED, Error: "state execution capacity"}}})
 	}
 	e.wg.Add(1)

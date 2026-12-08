@@ -59,7 +59,7 @@ func (e *ResidentMemory) handleResident(ctx context.Context, peer *control.Peer,
 	}
 	switch body := envelope.Payload.(type) {
 	case *pb.Envelope_SubscriptionReset:
-		return e.resetSubscriptions(ctx, body.SubscriptionReset.Generation), nil
+		return e.resetSubscriptions(ctx, peer, body.SubscriptionReset.GetGeneration()), nil
 	case *pb.Envelope_RequestDecision:
 		return e.decideResidentRequest(ctx, peer, body.RequestDecision, envelope.CorrelationId, deadline)
 	case *pb.Envelope_Command:

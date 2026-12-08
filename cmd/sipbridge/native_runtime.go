@@ -17,6 +17,7 @@ type nativeRuntime interface {
 	engine.StateInspector
 	Close()
 	Ready() error
+	SubscriptionGeneration() uint64
 	Handle(*control.Peer, *pb.Envelope) error
 	ApplicationLease(context.Context, *pb.ProcessRef, string) (*pb.ApplicationLease, error)
 	ControllerSession(context.Context, *control.Peer, *pb.SessionHello) (*pb.ApplicationLease, error)

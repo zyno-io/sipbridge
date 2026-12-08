@@ -50,6 +50,8 @@ func NewRedisNative(parent context.Context, cfg Config, connection *rediscore.Co
 func (e *RedisNative) Close()                      { e.phone.Close(); e.redisNative.Close() }
 func (e *RedisNative) FlowClosed(flow *pb.FlowRef) { e.phone.FlowClosed(flow) }
 
+func (e *RedisNative) SubscriptionGeneration() uint64 { return e.phone.SubscriptionGeneration() }
+
 func envelopeContext(envelope *pb.Envelope) *pb.ContextRef {
 	switch body := envelope.Payload.(type) {
 	case *pb.Envelope_Command:

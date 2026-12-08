@@ -265,6 +265,7 @@ func run() (runErr error) {
 			}
 		}}
 	// These closures are invoked only after the selected runtime is constructed.
+	ingressOptions.SubscriptionGeneration = func() uint64 { return stateNative.SubscriptionGeneration() }
 	ingressOptions.DirectReject = func(ctx context.Context, flow *pb.FlowRef, message *pb.SipMessage, status uint32, parsed sip.Message, native portable.Message) error {
 		return stateNative.RejectParsed(ctx, flow, message, status, parsed, native)
 	}

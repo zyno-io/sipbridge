@@ -6,10 +6,15 @@ import (
 	"strconv"
 	"time"
 
+	"sipbridge/internal/control"
 	pb "sipbridge/internal/controlpb"
 )
 
-func (e *ResidentMemory) resetSubscriptions(ctx context.Context, generation uint64) *pb.OperationResult {
+func (e *ResidentMemory) SubscriptionGeneration() uint64 {
+	return e.subscriptionGeneration.Load()
+}
+
+func (e *ResidentMemory) resetSubscriptions(ctx context.Context, peer *control.Peer, generation uint64) *pb.OperationResult {
 	refused := func(reason string) *pb.OperationResult {
 		return &pb.OperationResult{Certainty: pb.OperationResult_NOT_ACCEPTED, Error: reason}
 	}
@@ -20,11 +25,14 @@ func (e *ResidentMemory) resetSubscriptions(ctx context.Context, generation uint
 	if generation == 0 || generation < e.subscriptionGeneration.Load() {
 		return refused("stale subscription reset generation")
 	}
-	if generation == e.subscriptionResetDone {
-		return &pb.OperationResult{Certainty: pb.OperationResult_COMPLETED}
-	}
 	if ctx.Err() != nil {
 		return refused("subscription reset deadline elapsed")
+	}
+	if !peer.SetSubscriptionGeneration(generation) {
+		return refused("subscription reset controller not ready")
+	}
+	if generation == e.subscriptionResetDone {
+		return &pb.OperationResult{Certainty: pb.OperationResult_COMPLETED}
 	}
 
 	// A decision that passed the old fence already holds a lock on a context

@@ -473,6 +473,8 @@ type session struct {
 	leaseRenewed          time.Time
 	pending               map[string]chan *pb.Envelope
 	expired               map[string]time.Time
+
+	subscriptionGeneration uint64
 }
 
 const CommandBudgetCapability = "sip.command-budget.v1"

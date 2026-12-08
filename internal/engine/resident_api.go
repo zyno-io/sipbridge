@@ -58,6 +58,8 @@ func (e *ResidentMemory) handleResident(ctx context.Context, peer *control.Peer,
 		return &pb.OperationResult{Certainty: pb.OperationResult_NOT_ACCEPTED, Error: "controller attachment unavailable"}, nil
 	}
 	switch body := envelope.Payload.(type) {
+	case *pb.Envelope_SubscriptionReset:
+		return e.resetSubscriptions(ctx, body.SubscriptionReset.Generation), nil
 	case *pb.Envelope_RequestDecision:
 		return e.decideResidentRequest(ctx, peer, body.RequestDecision, envelope.CorrelationId, deadline)
 	case *pb.Envelope_Command:

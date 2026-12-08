@@ -63,7 +63,7 @@ func envelopeContext(envelope *pb.Envelope) *pb.ContextRef {
 }
 
 func (e *RedisNative) Handle(peer *control.Peer, envelope *pb.Envelope) error {
-	if envelope != nil && localPhoneID(envelopeContext(envelope).GetId()) {
+	if envelope != nil && (envelope.GetSubscriptionReset() != nil || localPhoneID(envelopeContext(envelope).GetId())) {
 		return e.phone.Handle(peer, envelope)
 	}
 	return e.redisNative.Handle(peer, envelope)

@@ -137,6 +137,7 @@ func (e *ResidentMemory) respondResident(ctx context.Context, peer *control.Peer
 	var registerCandidate nativeServerResponseCandidate
 	var hasRegisterCandidate bool
 	var subscription *stateSubscription
+	var subscriptionGeneration uint64
 	var snapshot *pb.ContextSnapshot
 	if method == sip.SUBSCRIBE && response.Status >= 200 && response.Status < 300 {
 		needsAdoption := c.subscription != nil || c.snapshot.Delivery != nil || !proto.Equal(c.flow, tx.flow) || !sameProcess(c.snapshot.Application, tx.application)
@@ -167,6 +168,13 @@ func (e *ResidentMemory) respondResident(ctx context.Context, peer *control.Peer
 			if !live || c.revision != revision || c.transactions[tx.native.Key] != tx || c.command != receipt || !time.Now().Before(deadline) || time.Now().UnixMilli() >= int64(policy.ExpiresAtMs) || !proto.Equal(c.snapshot.Delivery, policy.ExpectedDelivery) {
 				return refuse(errors.New("subscription authority changed during flow adoption"))
 			}
+		}
+		if direct != nil {
+			subscriptionGeneration = direct.value.GetSubscriptionGeneration()
+		}
+		if subscriptionGeneration < e.subscriptionGeneration.Load() ||
+			(c.subscription != nil && c.subscriptionGeneration != subscriptionGeneration) {
+			return refuse(&portable.ProtocolError{Status: 481, Reason: "subscription presence generation changed"})
 		}
 		subscription, snapshot, message, err = e.prepareResidentSubscription(c, tx, response, time.Now())
 		if err == nil && delivery != nil {
@@ -510,6 +518,7 @@ func (e *ResidentMemory) respondResident(ctx context.Context, peer *control.Peer
 		}
 		requiredNotify = nil
 		c.subscription = subscription
+		c.subscriptionGeneration = subscriptionGeneration
 		c.snapshot = snapshot
 		if snapshot.Delivery != nil {
 			if direct != nil {

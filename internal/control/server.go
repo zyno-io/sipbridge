@@ -24,6 +24,7 @@ const Subprotocol = "sipbridge.control.json.v1"
 const ServingMinor = 1
 const MaxEnvelope = 1024 * 1024
 const LocalChallengeCapability = "sip.local-challenge.v1"
+const SubscriptionResetCapability = "sip.subscription-reset.v1"
 
 var reference = regexp.MustCompile(`^[A-Za-z0-9_.:@+\-]{1,96}$`)
 
@@ -115,7 +116,7 @@ func NewServer(cfg Config) (*Server, error) {
 			baseline = append(baseline, DialogSocketCapability, DialogSocketResumeCapability, ControlAttachmentCapability)
 		}
 		for _, capability := range cfg.Capabilities {
-			if capability != LocalChallengeCapability && capability != ReinviteAckCapability {
+			if capability != LocalChallengeCapability && capability != ReinviteAckCapability && capability != SubscriptionResetCapability {
 				return nil, errors.New("only optional capabilities may be configured for serving")
 			}
 		}
@@ -813,7 +814,11 @@ func (p *session) handle(e *pb.Envelope) bool {
 			return false
 		}
 		direct := slices.Contains(p.capabilities, RequestDecisionCapability)
-		if e.GetRequestDecision() != nil && (!direct || e.RemainingBudgetMs == 0) {
+		resetEnabled := slices.Contains(p.capabilities, SubscriptionResetCapability)
+		if decision := e.GetRequestDecision(); decision != nil && (!direct || e.RemainingBudgetMs == 0 || (decision.SubscriptionGeneration != nil && !resetEnabled)) {
+			return false
+		}
+		if reset := e.GetSubscriptionReset(); reset != nil && (!resetEnabled || reset.Generation == 0 || e.RemainingBudgetMs == 0) {
 			return false
 		}
 		if direct && (e.GetIngest() != nil || e.GetRouteResult() != nil || e.GetRequest() != nil) {

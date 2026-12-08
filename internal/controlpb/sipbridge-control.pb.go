@@ -287,7 +287,7 @@ func (x OperationResult_Certainty) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use OperationResult_Certainty.Descriptor instead.
 func (OperationResult_Certainty) EnumDescriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{42, 0}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{43, 0}
 }
 
 type DialogRecovery_Disposition int32
@@ -336,7 +336,7 @@ func (x DialogRecovery_Disposition) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DialogRecovery_Disposition.Descriptor instead.
 func (DialogRecovery_Disposition) EnumDescriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{43, 0}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{44, 0}
 }
 
 type ContextRetirementProof_Reason int32
@@ -388,7 +388,7 @@ func (x ContextRetirementProof_Reason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContextRetirementProof_Reason.Descriptor instead.
 func (ContextRetirementProof_Reason) EnumDescriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{44, 0}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{45, 0}
 }
 
 type EffectAuthorization_Class int32
@@ -443,7 +443,7 @@ func (x EffectAuthorization_Class) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EffectAuthorization_Class.Descriptor instead.
 func (EffectAuthorization_Class) EnumDescriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{46, 0}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{47, 0}
 }
 
 type DeliveryResult_Outcome int32
@@ -495,7 +495,7 @@ func (x DeliveryResult_Outcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DeliveryResult_Outcome.Descriptor instead.
 func (DeliveryResult_Outcome) EnumDescriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{50, 0}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{51, 0}
 }
 
 type DialogEvent_Kind int32
@@ -559,7 +559,7 @@ func (x DialogEvent_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DialogEvent_Kind.Descriptor instead.
 func (DialogEvent_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{54, 0}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{55, 0}
 }
 
 // Canonical control contract and source for generated JSON codecs/validation.
@@ -605,6 +605,7 @@ type Envelope struct {
 	//	*Envelope_ControllerContexts
 	//	*Envelope_ControllerContextsResult
 	//	*Envelope_RequestDecision
+	//	*Envelope_SubscriptionReset
 	Payload       isEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -929,6 +930,15 @@ func (x *Envelope) GetRequestDecision() *RequestDecision {
 	return nil
 }
 
+func (x *Envelope) GetSubscriptionReset() *SubscriptionReset {
+	if x != nil {
+		if x, ok := x.Payload.(*Envelope_SubscriptionReset); ok {
+			return x.SubscriptionReset
+		}
+	}
+	return nil
+}
+
 type isEnvelope_Payload interface {
 	isEnvelope_Payload()
 }
@@ -1050,6 +1060,10 @@ type Envelope_RequestDecision struct {
 	RequestDecision *RequestDecision `protobuf:"bytes,48,opt,name=request_decision,json=requestDecision,proto3,oneof"`
 }
 
+type Envelope_SubscriptionReset struct {
+	SubscriptionReset *SubscriptionReset `protobuf:"bytes,49,opt,name=subscription_reset,json=subscriptionReset,proto3,oneof"`
+}
+
 func (*Envelope_Hello) isEnvelope_Payload() {}
 
 func (*Envelope_HelloAck) isEnvelope_Payload() {}
@@ -1107,6 +1121,8 @@ func (*Envelope_ControllerContexts) isEnvelope_Payload() {}
 func (*Envelope_ControllerContextsResult) isEnvelope_Payload() {}
 
 func (*Envelope_RequestDecision) isEnvelope_Payload() {}
+
+func (*Envelope_SubscriptionReset) isEnvelope_Payload() {}
 
 type ProcessRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -3307,22 +3323,23 @@ func (x *RequestPresented) GetFlowAdoption() *FlowAdoptionRequest {
 // status=0 admits asynchronous handling; REGISTER/SUBSCRIBE require a final status.
 // Accepted SUBSCRIBE includes its required NOTIFY content before native commit.
 type RequestDecision struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Context       *ContextRef            `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
-	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Sequence      uint64                 `protobuf:"varint,3,opt,name=sequence,proto3" json:"sequence,omitempty"`
-	Admission     *CommandAdmission      `protobuf:"bytes,4,opt,name=admission,proto3" json:"admission,omitempty"`
-	Basis         OwnerIngest_Admission  `protobuf:"varint,5,opt,name=basis,proto3,enum=sipbridge.control.v1.OwnerIngest_Admission" json:"basis,omitempty"`
-	PrincipalId   string                 `protobuf:"bytes,6,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"`
-	BindingId     string                 `protobuf:"bytes,7,opt,name=binding_id,json=bindingId,proto3" json:"binding_id,omitempty"`
-	Delivery      *ContextDelivery       `protobuf:"bytes,8,opt,name=delivery,proto3" json:"delivery,omitempty"`
-	Status        uint32                 `protobuf:"varint,9,opt,name=status,proto3" json:"status,omitempty"`
-	Headers       []*Header              `protobuf:"bytes,10,rep,name=headers,proto3" json:"headers,omitempty"`
-	Body          []byte                 `protobuf:"bytes,11,opt,name=body,proto3" json:"body,omitempty"`
-	Notify        *DialogRequest         `protobuf:"bytes,12,opt,name=notify,proto3" json:"notify,omitempty"`
-	NativeCallId  *string                `protobuf:"bytes,13,opt,name=native_call_id,json=nativeCallId,proto3,oneof" json:"native_call_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	Context                *ContextRef            `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	RequestId              string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Sequence               uint64                 `protobuf:"varint,3,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	Admission              *CommandAdmission      `protobuf:"bytes,4,opt,name=admission,proto3" json:"admission,omitempty"`
+	Basis                  OwnerIngest_Admission  `protobuf:"varint,5,opt,name=basis,proto3,enum=sipbridge.control.v1.OwnerIngest_Admission" json:"basis,omitempty"`
+	PrincipalId            string                 `protobuf:"bytes,6,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"`
+	BindingId              string                 `protobuf:"bytes,7,opt,name=binding_id,json=bindingId,proto3" json:"binding_id,omitempty"`
+	Delivery               *ContextDelivery       `protobuf:"bytes,8,opt,name=delivery,proto3" json:"delivery,omitempty"`
+	Status                 uint32                 `protobuf:"varint,9,opt,name=status,proto3" json:"status,omitempty"`
+	Headers                []*Header              `protobuf:"bytes,10,rep,name=headers,proto3" json:"headers,omitempty"`
+	Body                   []byte                 `protobuf:"bytes,11,opt,name=body,proto3" json:"body,omitempty"`
+	Notify                 *DialogRequest         `protobuf:"bytes,12,opt,name=notify,proto3" json:"notify,omitempty"`
+	NativeCallId           *string                `protobuf:"bytes,13,opt,name=native_call_id,json=nativeCallId,proto3,oneof" json:"native_call_id,omitempty"`
+	SubscriptionGeneration *uint64                `protobuf:"varint,14,opt,name=subscription_generation,json=subscriptionGeneration,proto3,oneof" json:"subscription_generation,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RequestDecision) Reset() {
@@ -3446,6 +3463,58 @@ func (x *RequestDecision) GetNativeCallId() string {
 	return ""
 }
 
+func (x *RequestDecision) GetSubscriptionGeneration() uint64 {
+	if x != nil && x.SubscriptionGeneration != nil {
+		return *x.SubscriptionGeneration
+	}
+	return 0
+}
+
+// Retire this SIPbridge's local subscriptions from earlier presence generations.
+type SubscriptionReset struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Generation    uint64                 `protobuf:"varint,1,opt,name=generation,proto3" json:"generation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubscriptionReset) Reset() {
+	*x = SubscriptionReset{}
+	mi := &file_sipbridge_control_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubscriptionReset) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubscriptionReset) ProtoMessage() {}
+
+func (x *SubscriptionReset) ProtoReflect() protoreflect.Message {
+	mi := &file_sipbridge_control_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubscriptionReset.ProtoReflect.Descriptor instead.
+func (*SubscriptionReset) Descriptor() ([]byte, []int) {
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *SubscriptionReset) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
 // Trusted directory admission anchor for a business-selected response. Native
 // completion writes remain independently authorized by the SIP state owner.
 type ResponseAuthority struct {
@@ -3458,7 +3527,7 @@ type ResponseAuthority struct {
 
 func (x *ResponseAuthority) Reset() {
 	*x = ResponseAuthority{}
-	mi := &file_sipbridge_control_proto_msgTypes[29]
+	mi := &file_sipbridge_control_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3470,7 +3539,7 @@ func (x *ResponseAuthority) String() string {
 func (*ResponseAuthority) ProtoMessage() {}
 
 func (x *ResponseAuthority) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[29]
+	mi := &file_sipbridge_control_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3483,7 +3552,7 @@ func (x *ResponseAuthority) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResponseAuthority.ProtoReflect.Descriptor instead.
 func (*ResponseAuthority) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{29}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ResponseAuthority) GetDirectoryEpoch() string {
@@ -3515,7 +3584,7 @@ type Respond struct {
 
 func (x *Respond) Reset() {
 	*x = Respond{}
-	mi := &file_sipbridge_control_proto_msgTypes[30]
+	mi := &file_sipbridge_control_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3527,7 +3596,7 @@ func (x *Respond) String() string {
 func (*Respond) ProtoMessage() {}
 
 func (x *Respond) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[30]
+	mi := &file_sipbridge_control_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3540,7 +3609,7 @@ func (x *Respond) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Respond.ProtoReflect.Descriptor instead.
 func (*Respond) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{30}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Respond) GetRequestId() string {
@@ -3602,7 +3671,7 @@ type CredentialRef struct {
 
 func (x *CredentialRef) Reset() {
 	*x = CredentialRef{}
-	mi := &file_sipbridge_control_proto_msgTypes[31]
+	mi := &file_sipbridge_control_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3614,7 +3683,7 @@ func (x *CredentialRef) String() string {
 func (*CredentialRef) ProtoMessage() {}
 
 func (x *CredentialRef) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[31]
+	mi := &file_sipbridge_control_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3627,7 +3696,7 @@ func (x *CredentialRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialRef.ProtoReflect.Descriptor instead.
 func (*CredentialRef) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{31}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CredentialRef) GetId() string {
@@ -3656,7 +3725,7 @@ type CredentialLookup struct {
 
 func (x *CredentialLookup) Reset() {
 	*x = CredentialLookup{}
-	mi := &file_sipbridge_control_proto_msgTypes[32]
+	mi := &file_sipbridge_control_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3668,7 +3737,7 @@ func (x *CredentialLookup) String() string {
 func (*CredentialLookup) ProtoMessage() {}
 
 func (x *CredentialLookup) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[32]
+	mi := &file_sipbridge_control_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3681,7 +3750,7 @@ func (x *CredentialLookup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialLookup.ProtoReflect.Descriptor instead.
 func (*CredentialLookup) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{32}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CredentialLookup) GetContext() *ContextRef {
@@ -3710,7 +3779,7 @@ type CredentialResult struct {
 
 func (x *CredentialResult) Reset() {
 	*x = CredentialResult{}
-	mi := &file_sipbridge_control_proto_msgTypes[33]
+	mi := &file_sipbridge_control_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3722,7 +3791,7 @@ func (x *CredentialResult) String() string {
 func (*CredentialResult) ProtoMessage() {}
 
 func (x *CredentialResult) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[33]
+	mi := &file_sipbridge_control_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3735,7 +3804,7 @@ func (x *CredentialResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialResult.ProtoReflect.Descriptor instead.
 func (*CredentialResult) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{33}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CredentialResult) GetUsername() string {
@@ -3777,7 +3846,7 @@ type NetworkTarget struct {
 
 func (x *NetworkTarget) Reset() {
 	*x = NetworkTarget{}
-	mi := &file_sipbridge_control_proto_msgTypes[34]
+	mi := &file_sipbridge_control_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3789,7 +3858,7 @@ func (x *NetworkTarget) String() string {
 func (*NetworkTarget) ProtoMessage() {}
 
 func (x *NetworkTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[34]
+	mi := &file_sipbridge_control_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3802,7 +3871,7 @@ func (x *NetworkTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkTarget.ProtoReflect.Descriptor instead.
 func (*NetworkTarget) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{34}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *NetworkTarget) GetProxy() string {
@@ -3844,7 +3913,7 @@ type OpenUac struct {
 
 func (x *OpenUac) Reset() {
 	*x = OpenUac{}
-	mi := &file_sipbridge_control_proto_msgTypes[35]
+	mi := &file_sipbridge_control_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3856,7 +3925,7 @@ func (x *OpenUac) String() string {
 func (*OpenUac) ProtoMessage() {}
 
 func (x *OpenUac) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[35]
+	mi := &file_sipbridge_control_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3869,7 +3938,7 @@ func (x *OpenUac) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenUac.ProtoReflect.Descriptor instead.
 func (*OpenUac) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{35}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *OpenUac) GetUri() string {
@@ -3954,7 +4023,7 @@ type DialogRequest struct {
 
 func (x *DialogRequest) Reset() {
 	*x = DialogRequest{}
-	mi := &file_sipbridge_control_proto_msgTypes[36]
+	mi := &file_sipbridge_control_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3966,7 +4035,7 @@ func (x *DialogRequest) String() string {
 func (*DialogRequest) ProtoMessage() {}
 
 func (x *DialogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[36]
+	mi := &file_sipbridge_control_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3979,7 +4048,7 @@ func (x *DialogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DialogRequest.ProtoReflect.Descriptor instead.
 func (*DialogRequest) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{36}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *DialogRequest) GetMethod() string {
@@ -4020,7 +4089,7 @@ type BlfCaptureAttribution struct {
 
 func (x *BlfCaptureAttribution) Reset() {
 	*x = BlfCaptureAttribution{}
-	mi := &file_sipbridge_control_proto_msgTypes[37]
+	mi := &file_sipbridge_control_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4032,7 +4101,7 @@ func (x *BlfCaptureAttribution) String() string {
 func (*BlfCaptureAttribution) ProtoMessage() {}
 
 func (x *BlfCaptureAttribution) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[37]
+	mi := &file_sipbridge_control_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4045,7 +4114,7 @@ func (x *BlfCaptureAttribution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlfCaptureAttribution.ProtoReflect.Descriptor instead.
 func (*BlfCaptureAttribution) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{37}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *BlfCaptureAttribution) GetDeliveryId() string {
@@ -4071,7 +4140,7 @@ type Cancel struct {
 
 func (x *Cancel) Reset() {
 	*x = Cancel{}
-	mi := &file_sipbridge_control_proto_msgTypes[38]
+	mi := &file_sipbridge_control_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4083,7 +4152,7 @@ func (x *Cancel) String() string {
 func (*Cancel) ProtoMessage() {}
 
 func (x *Cancel) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[38]
+	mi := &file_sipbridge_control_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4096,7 +4165,7 @@ func (x *Cancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cancel.ProtoReflect.Descriptor instead.
 func (*Cancel) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{38}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *Cancel) GetCompletedElsewhere() bool {
@@ -4124,7 +4193,7 @@ type CommandAdmission struct {
 
 func (x *CommandAdmission) Reset() {
 	*x = CommandAdmission{}
-	mi := &file_sipbridge_control_proto_msgTypes[39]
+	mi := &file_sipbridge_control_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4136,7 +4205,7 @@ func (x *CommandAdmission) String() string {
 func (*CommandAdmission) ProtoMessage() {}
 
 func (x *CommandAdmission) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[39]
+	mi := &file_sipbridge_control_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4149,7 +4218,7 @@ func (x *CommandAdmission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandAdmission.ProtoReflect.Descriptor instead.
 func (*CommandAdmission) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{39}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *CommandAdmission) GetDirectoryEpoch() string {
@@ -4204,7 +4273,7 @@ type ResumeDialogRequest struct {
 
 func (x *ResumeDialogRequest) Reset() {
 	*x = ResumeDialogRequest{}
-	mi := &file_sipbridge_control_proto_msgTypes[40]
+	mi := &file_sipbridge_control_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4216,7 +4285,7 @@ func (x *ResumeDialogRequest) String() string {
 func (*ResumeDialogRequest) ProtoMessage() {}
 
 func (x *ResumeDialogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[40]
+	mi := &file_sipbridge_control_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4229,7 +4298,7 @@ func (x *ResumeDialogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeDialogRequest.ProtoReflect.Descriptor instead.
 func (*ResumeDialogRequest) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{40}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ResumeDialogRequest) GetOperationId() string {
@@ -4258,7 +4327,7 @@ type Command struct {
 
 func (x *Command) Reset() {
 	*x = Command{}
-	mi := &file_sipbridge_control_proto_msgTypes[41]
+	mi := &file_sipbridge_control_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4270,7 +4339,7 @@ func (x *Command) String() string {
 func (*Command) ProtoMessage() {}
 
 func (x *Command) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[41]
+	mi := &file_sipbridge_control_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4283,7 +4352,7 @@ func (x *Command) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Command.ProtoReflect.Descriptor instead.
 func (*Command) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{41}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *Command) GetContext() *ContextRef {
@@ -4409,7 +4478,7 @@ type OperationResult struct {
 
 func (x *OperationResult) Reset() {
 	*x = OperationResult{}
-	mi := &file_sipbridge_control_proto_msgTypes[42]
+	mi := &file_sipbridge_control_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4421,7 +4490,7 @@ func (x *OperationResult) String() string {
 func (*OperationResult) ProtoMessage() {}
 
 func (x *OperationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[42]
+	mi := &file_sipbridge_control_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4434,7 +4503,7 @@ func (x *OperationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperationResult.ProtoReflect.Descriptor instead.
 func (*OperationResult) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{42}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *OperationResult) GetCertainty() OperationResult_Certainty {
@@ -4503,7 +4572,7 @@ type DialogRecovery struct {
 
 func (x *DialogRecovery) Reset() {
 	*x = DialogRecovery{}
-	mi := &file_sipbridge_control_proto_msgTypes[43]
+	mi := &file_sipbridge_control_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4515,7 +4584,7 @@ func (x *DialogRecovery) String() string {
 func (*DialogRecovery) ProtoMessage() {}
 
 func (x *DialogRecovery) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[43]
+	mi := &file_sipbridge_control_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4528,7 +4597,7 @@ func (x *DialogRecovery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DialogRecovery.ProtoReflect.Descriptor instead.
 func (*DialogRecovery) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{43}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *DialogRecovery) GetDisposition() DialogRecovery_Disposition {
@@ -4558,7 +4627,7 @@ type ContextRetirementProof struct {
 
 func (x *ContextRetirementProof) Reset() {
 	*x = ContextRetirementProof{}
-	mi := &file_sipbridge_control_proto_msgTypes[44]
+	mi := &file_sipbridge_control_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4570,7 +4639,7 @@ func (x *ContextRetirementProof) String() string {
 func (*ContextRetirementProof) ProtoMessage() {}
 
 func (x *ContextRetirementProof) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[44]
+	mi := &file_sipbridge_control_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4583,7 +4652,7 @@ func (x *ContextRetirementProof) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextRetirementProof.ProtoReflect.Descriptor instead.
 func (*ContextRetirementProof) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{44}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ContextRetirementProof) GetContext() *ContextRef {
@@ -4618,7 +4687,7 @@ type StateEffectRef struct {
 
 func (x *StateEffectRef) Reset() {
 	*x = StateEffectRef{}
-	mi := &file_sipbridge_control_proto_msgTypes[45]
+	mi := &file_sipbridge_control_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4630,7 +4699,7 @@ func (x *StateEffectRef) String() string {
 func (*StateEffectRef) ProtoMessage() {}
 
 func (x *StateEffectRef) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[45]
+	mi := &file_sipbridge_control_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4643,7 +4712,7 @@ func (x *StateEffectRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateEffectRef.ProtoReflect.Descriptor instead.
 func (*StateEffectRef) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{45}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *StateEffectRef) GetContext() *ContextRef {
@@ -4681,7 +4750,7 @@ type EffectAuthorization struct {
 
 func (x *EffectAuthorization) Reset() {
 	*x = EffectAuthorization{}
-	mi := &file_sipbridge_control_proto_msgTypes[46]
+	mi := &file_sipbridge_control_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4693,7 +4762,7 @@ func (x *EffectAuthorization) String() string {
 func (*EffectAuthorization) ProtoMessage() {}
 
 func (x *EffectAuthorization) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[46]
+	mi := &file_sipbridge_control_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4706,7 +4775,7 @@ func (x *EffectAuthorization) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EffectAuthorization.ProtoReflect.Descriptor instead.
 func (*EffectAuthorization) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{46}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *EffectAuthorization) GetEffect() *StateEffectRef {
@@ -4764,7 +4833,7 @@ type SendPermit struct {
 
 func (x *SendPermit) Reset() {
 	*x = SendPermit{}
-	mi := &file_sipbridge_control_proto_msgTypes[47]
+	mi := &file_sipbridge_control_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4776,7 +4845,7 @@ func (x *SendPermit) String() string {
 func (*SendPermit) ProtoMessage() {}
 
 func (x *SendPermit) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[47]
+	mi := &file_sipbridge_control_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4789,7 +4858,7 @@ func (x *SendPermit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendPermit.ProtoReflect.Descriptor instead.
 func (*SendPermit) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{47}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SendPermit) GetAuthorization() *EffectAuthorization {
@@ -4839,7 +4908,7 @@ type EgressRequest struct {
 
 func (x *EgressRequest) Reset() {
 	*x = EgressRequest{}
-	mi := &file_sipbridge_control_proto_msgTypes[48]
+	mi := &file_sipbridge_control_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4851,7 +4920,7 @@ func (x *EgressRequest) String() string {
 func (*EgressRequest) ProtoMessage() {}
 
 func (x *EgressRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[48]
+	mi := &file_sipbridge_control_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4864,7 +4933,7 @@ func (x *EgressRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EgressRequest.ProtoReflect.Descriptor instead.
 func (*EgressRequest) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{48}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *EgressRequest) GetSnapshot() *ContextSnapshot {
@@ -4906,7 +4975,7 @@ type FlowWrite struct {
 
 func (x *FlowWrite) Reset() {
 	*x = FlowWrite{}
-	mi := &file_sipbridge_control_proto_msgTypes[49]
+	mi := &file_sipbridge_control_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4918,7 +4987,7 @@ func (x *FlowWrite) String() string {
 func (*FlowWrite) ProtoMessage() {}
 
 func (x *FlowWrite) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[49]
+	mi := &file_sipbridge_control_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4931,7 +5000,7 @@ func (x *FlowWrite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowWrite.ProtoReflect.Descriptor instead.
 func (*FlowWrite) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{49}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *FlowWrite) GetFlow() *FlowRef {
@@ -4968,7 +5037,7 @@ type DeliveryResult struct {
 
 func (x *DeliveryResult) Reset() {
 	*x = DeliveryResult{}
-	mi := &file_sipbridge_control_proto_msgTypes[50]
+	mi := &file_sipbridge_control_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4980,7 +5049,7 @@ func (x *DeliveryResult) String() string {
 func (*DeliveryResult) ProtoMessage() {}
 
 func (x *DeliveryResult) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[50]
+	mi := &file_sipbridge_control_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4993,7 +5062,7 @@ func (x *DeliveryResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliveryResult.ProtoReflect.Descriptor instead.
 func (*DeliveryResult) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{50}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *DeliveryResult) GetOutcome() DeliveryResult_Outcome {
@@ -5035,7 +5104,7 @@ type ApplicationProbe struct {
 
 func (x *ApplicationProbe) Reset() {
 	*x = ApplicationProbe{}
-	mi := &file_sipbridge_control_proto_msgTypes[51]
+	mi := &file_sipbridge_control_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5047,7 +5116,7 @@ func (x *ApplicationProbe) String() string {
 func (*ApplicationProbe) ProtoMessage() {}
 
 func (x *ApplicationProbe) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[51]
+	mi := &file_sipbridge_control_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5060,7 +5129,7 @@ func (x *ApplicationProbe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplicationProbe.ProtoReflect.Descriptor instead.
 func (*ApplicationProbe) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{51}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ApplicationProbe) GetContext() *ContextRef {
@@ -5090,7 +5159,7 @@ type ApplicationStatus struct {
 
 func (x *ApplicationStatus) Reset() {
 	*x = ApplicationStatus{}
-	mi := &file_sipbridge_control_proto_msgTypes[52]
+	mi := &file_sipbridge_control_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5102,7 +5171,7 @@ func (x *ApplicationStatus) String() string {
 func (*ApplicationStatus) ProtoMessage() {}
 
 func (x *ApplicationStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[52]
+	mi := &file_sipbridge_control_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5115,7 +5184,7 @@ func (x *ApplicationStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplicationStatus.ProtoReflect.Descriptor instead.
 func (*ApplicationStatus) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{52}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ApplicationStatus) GetContext() *ContextRef {
@@ -5162,7 +5231,7 @@ type FlowClosed struct {
 
 func (x *FlowClosed) Reset() {
 	*x = FlowClosed{}
-	mi := &file_sipbridge_control_proto_msgTypes[53]
+	mi := &file_sipbridge_control_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5174,7 +5243,7 @@ func (x *FlowClosed) String() string {
 func (*FlowClosed) ProtoMessage() {}
 
 func (x *FlowClosed) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[53]
+	mi := &file_sipbridge_control_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5187,7 +5256,7 @@ func (x *FlowClosed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowClosed.ProtoReflect.Descriptor instead.
 func (*FlowClosed) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{53}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *FlowClosed) GetFlow() *FlowRef {
@@ -5215,7 +5284,7 @@ type DialogEvent struct {
 
 func (x *DialogEvent) Reset() {
 	*x = DialogEvent{}
-	mi := &file_sipbridge_control_proto_msgTypes[54]
+	mi := &file_sipbridge_control_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5227,7 +5296,7 @@ func (x *DialogEvent) String() string {
 func (*DialogEvent) ProtoMessage() {}
 
 func (x *DialogEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[54]
+	mi := &file_sipbridge_control_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5240,7 +5309,7 @@ func (x *DialogEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DialogEvent.ProtoReflect.Descriptor instead.
 func (*DialogEvent) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{54}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *DialogEvent) GetKind() DialogEvent_Kind {
@@ -5294,7 +5363,7 @@ type ContextInspect struct {
 
 func (x *ContextInspect) Reset() {
 	*x = ContextInspect{}
-	mi := &file_sipbridge_control_proto_msgTypes[55]
+	mi := &file_sipbridge_control_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5306,7 +5375,7 @@ func (x *ContextInspect) String() string {
 func (*ContextInspect) ProtoMessage() {}
 
 func (x *ContextInspect) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[55]
+	mi := &file_sipbridge_control_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5319,7 +5388,7 @@ func (x *ContextInspect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextInspect.ProtoReflect.Descriptor instead.
 func (*ContextInspect) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{55}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ContextInspect) GetContext() *ContextRef {
@@ -5342,7 +5411,7 @@ type ContextDelivery struct {
 
 func (x *ContextDelivery) Reset() {
 	*x = ContextDelivery{}
-	mi := &file_sipbridge_control_proto_msgTypes[56]
+	mi := &file_sipbridge_control_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5354,7 +5423,7 @@ func (x *ContextDelivery) String() string {
 func (*ContextDelivery) ProtoMessage() {}
 
 func (x *ContextDelivery) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[56]
+	mi := &file_sipbridge_control_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5367,7 +5436,7 @@ func (x *ContextDelivery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextDelivery.ProtoReflect.Descriptor instead.
 func (*ContextDelivery) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{56}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ContextDelivery) GetFlow() *FlowRef {
@@ -5413,7 +5482,7 @@ type FlowAdoptionRequest struct {
 
 func (x *FlowAdoptionRequest) Reset() {
 	*x = FlowAdoptionRequest{}
-	mi := &file_sipbridge_control_proto_msgTypes[57]
+	mi := &file_sipbridge_control_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5425,7 +5494,7 @@ func (x *FlowAdoptionRequest) String() string {
 func (*FlowAdoptionRequest) ProtoMessage() {}
 
 func (x *FlowAdoptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[57]
+	mi := &file_sipbridge_control_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5438,7 +5507,7 @@ func (x *FlowAdoptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowAdoptionRequest.ProtoReflect.Descriptor instead.
 func (*FlowAdoptionRequest) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{57}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *FlowAdoptionRequest) GetContext() *ContextRef {
@@ -5500,7 +5569,7 @@ type FlowAdoptionResult struct {
 
 func (x *FlowAdoptionResult) Reset() {
 	*x = FlowAdoptionResult{}
-	mi := &file_sipbridge_control_proto_msgTypes[58]
+	mi := &file_sipbridge_control_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5512,7 +5581,7 @@ func (x *FlowAdoptionResult) String() string {
 func (*FlowAdoptionResult) ProtoMessage() {}
 
 func (x *FlowAdoptionResult) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[58]
+	mi := &file_sipbridge_control_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5525,7 +5594,7 @@ func (x *FlowAdoptionResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowAdoptionResult.ProtoReflect.Descriptor instead.
 func (*FlowAdoptionResult) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{58}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *FlowAdoptionResult) GetReceipt() *ContextDelivery {
@@ -5546,7 +5615,7 @@ var File_sipbridge_control_proto protoreflect.FileDescriptor
 
 const file_sipbridge_control_proto_rawDesc = "" +
 	"\n" +
-	"\x17sipbridge-control.proto\x12\x14sipbridge.control.v1\"\xd6\x11\n" +
+	"\x17sipbridge-control.proto\x12\x14sipbridge.control.v1\"\xb0\x12\n" +
 	"\bEnvelope\x12%\n" +
 	"\x0ecorrelation_id\x18\x01 \x01(\tR\rcorrelationId\x12\x1d\n" +
 	"\n" +
@@ -5583,7 +5652,8 @@ const file_sipbridge_control_proto_rawDesc = "" +
 	"\x12application_status\x18* \x01(\v2'.sipbridge.control.v1.ApplicationStatusH\x00R\x11applicationStatus\x12[\n" +
 	"\x13controller_contexts\x18. \x01(\v2(.sipbridge.control.v1.ControllerContextsH\x00R\x12controllerContexts\x12n\n" +
 	"\x1acontroller_contexts_result\x18/ \x01(\v2..sipbridge.control.v1.ControllerContextsResultH\x00R\x18controllerContextsResult\x12R\n" +
-	"\x10request_decision\x180 \x01(\v2%.sipbridge.control.v1.RequestDecisionH\x00R\x0frequestDecisionB\t\n" +
+	"\x10request_decision\x180 \x01(\v2%.sipbridge.control.v1.RequestDecisionH\x00R\x0frequestDecision\x12X\n" +
+	"\x12subscription_reset\x181 \x01(\v2'.sipbridge.control.v1.SubscriptionResetH\x00R\x11subscriptionResetB\t\n" +
 	"\apayload\"C\n" +
 	"\n" +
 	"ProcessRef\x12\x1f\n" +
@@ -5822,7 +5892,7 @@ const file_sipbridge_control_proto_rawDesc = "" +
 	"request_id\x18\x02 \x01(\tR\trequestId\x12:\n" +
 	"\amessage\x18\x03 \x01(\v2 .sipbridge.control.v1.SipMessageR\amessage\x121\n" +
 	"\x04flow\x18\x04 \x01(\v2\x1d.sipbridge.control.v1.FlowRefR\x04flow\x12N\n" +
-	"\rflow_adoption\x18\x05 \x01(\v2).sipbridge.control.v1.FlowAdoptionRequestR\fflowAdoption\"\xf5\x04\n" +
+	"\rflow_adoption\x18\x05 \x01(\v2).sipbridge.control.v1.FlowAdoptionRequestR\fflowAdoption\"\xcf\x05\n" +
 	"\x0fRequestDecision\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .sipbridge.control.v1.ContextRefR\acontext\x12\x1d\n" +
 	"\n" +
@@ -5839,8 +5909,14 @@ const file_sipbridge_control_proto_rawDesc = "" +
 	" \x03(\v2\x1c.sipbridge.control.v1.HeaderR\aheaders\x12\x12\n" +
 	"\x04body\x18\v \x01(\fR\x04body\x12;\n" +
 	"\x06notify\x18\f \x01(\v2#.sipbridge.control.v1.DialogRequestR\x06notify\x12)\n" +
-	"\x0enative_call_id\x18\r \x01(\tH\x00R\fnativeCallId\x88\x01\x01B\x11\n" +
-	"\x0f_native_call_id\"g\n" +
+	"\x0enative_call_id\x18\r \x01(\tH\x00R\fnativeCallId\x88\x01\x01\x12<\n" +
+	"\x17subscription_generation\x18\x0e \x01(\x04H\x01R\x16subscriptionGeneration\x88\x01\x01B\x11\n" +
+	"\x0f_native_call_idB\x1a\n" +
+	"\x18_subscription_generation\"3\n" +
+	"\x11SubscriptionReset\x12\x1e\n" +
+	"\n" +
+	"generation\x18\x01 \x01(\x04R\n" +
+	"generation\"g\n" +
 	"\x11ResponseAuthority\x12'\n" +
 	"\x0fdirectory_epoch\x18\x01 \x01(\tR\x0edirectoryEpoch\x12)\n" +
 	"\x10completion_scope\x18\x02 \x01(\tR\x0fcompletionScope\"\x95\x02\n" +
@@ -6062,7 +6138,7 @@ func file_sipbridge_control_proto_rawDescGZIP() []byte {
 }
 
 var file_sipbridge_control_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_sipbridge_control_proto_msgTypes = make([]protoimpl.MessageInfo, 62)
+var file_sipbridge_control_proto_msgTypes = make([]protoimpl.MessageInfo, 63)
 var file_sipbridge_control_proto_goTypes = []any{
 	(SessionHelloAck_StateBackend)(0),  // 0: sipbridge.control.v1.SessionHelloAck.StateBackend
 	(RouteResult_Outcome)(0),           // 1: sipbridge.control.v1.RouteResult.Outcome
@@ -6103,39 +6179,40 @@ var file_sipbridge_control_proto_goTypes = []any{
 	(*ContextSnapshot)(nil),            // 36: sipbridge.control.v1.ContextSnapshot
 	(*RequestPresented)(nil),           // 37: sipbridge.control.v1.RequestPresented
 	(*RequestDecision)(nil),            // 38: sipbridge.control.v1.RequestDecision
-	(*ResponseAuthority)(nil),          // 39: sipbridge.control.v1.ResponseAuthority
-	(*Respond)(nil),                    // 40: sipbridge.control.v1.Respond
-	(*CredentialRef)(nil),              // 41: sipbridge.control.v1.CredentialRef
-	(*CredentialLookup)(nil),           // 42: sipbridge.control.v1.CredentialLookup
-	(*CredentialResult)(nil),           // 43: sipbridge.control.v1.CredentialResult
-	(*NetworkTarget)(nil),              // 44: sipbridge.control.v1.NetworkTarget
-	(*OpenUac)(nil),                    // 45: sipbridge.control.v1.OpenUac
-	(*DialogRequest)(nil),              // 46: sipbridge.control.v1.DialogRequest
-	(*BlfCaptureAttribution)(nil),      // 47: sipbridge.control.v1.BlfCaptureAttribution
-	(*Cancel)(nil),                     // 48: sipbridge.control.v1.Cancel
-	(*CommandAdmission)(nil),           // 49: sipbridge.control.v1.CommandAdmission
-	(*ResumeDialogRequest)(nil),        // 50: sipbridge.control.v1.ResumeDialogRequest
-	(*Command)(nil),                    // 51: sipbridge.control.v1.Command
-	(*OperationResult)(nil),            // 52: sipbridge.control.v1.OperationResult
-	(*DialogRecovery)(nil),             // 53: sipbridge.control.v1.DialogRecovery
-	(*ContextRetirementProof)(nil),     // 54: sipbridge.control.v1.ContextRetirementProof
-	(*StateEffectRef)(nil),             // 55: sipbridge.control.v1.StateEffectRef
-	(*EffectAuthorization)(nil),        // 56: sipbridge.control.v1.EffectAuthorization
-	(*SendPermit)(nil),                 // 57: sipbridge.control.v1.SendPermit
-	(*EgressRequest)(nil),              // 58: sipbridge.control.v1.EgressRequest
-	(*FlowWrite)(nil),                  // 59: sipbridge.control.v1.FlowWrite
-	(*DeliveryResult)(nil),             // 60: sipbridge.control.v1.DeliveryResult
-	(*ApplicationProbe)(nil),           // 61: sipbridge.control.v1.ApplicationProbe
-	(*ApplicationStatus)(nil),          // 62: sipbridge.control.v1.ApplicationStatus
-	(*FlowClosed)(nil),                 // 63: sipbridge.control.v1.FlowClosed
-	(*DialogEvent)(nil),                // 64: sipbridge.control.v1.DialogEvent
-	(*ContextInspect)(nil),             // 65: sipbridge.control.v1.ContextInspect
-	(*ContextDelivery)(nil),            // 66: sipbridge.control.v1.ContextDelivery
-	(*FlowAdoptionRequest)(nil),        // 67: sipbridge.control.v1.FlowAdoptionRequest
-	(*FlowAdoptionResult)(nil),         // 68: sipbridge.control.v1.FlowAdoptionResult
-	nil,                                // 69: sipbridge.control.v1.Address.ParamsEntry
-	nil,                                // 70: sipbridge.control.v1.Via.ParamsEntry
-	nil,                                // 71: sipbridge.control.v1.SipMessage.AddressesEntry
+	(*SubscriptionReset)(nil),          // 39: sipbridge.control.v1.SubscriptionReset
+	(*ResponseAuthority)(nil),          // 40: sipbridge.control.v1.ResponseAuthority
+	(*Respond)(nil),                    // 41: sipbridge.control.v1.Respond
+	(*CredentialRef)(nil),              // 42: sipbridge.control.v1.CredentialRef
+	(*CredentialLookup)(nil),           // 43: sipbridge.control.v1.CredentialLookup
+	(*CredentialResult)(nil),           // 44: sipbridge.control.v1.CredentialResult
+	(*NetworkTarget)(nil),              // 45: sipbridge.control.v1.NetworkTarget
+	(*OpenUac)(nil),                    // 46: sipbridge.control.v1.OpenUac
+	(*DialogRequest)(nil),              // 47: sipbridge.control.v1.DialogRequest
+	(*BlfCaptureAttribution)(nil),      // 48: sipbridge.control.v1.BlfCaptureAttribution
+	(*Cancel)(nil),                     // 49: sipbridge.control.v1.Cancel
+	(*CommandAdmission)(nil),           // 50: sipbridge.control.v1.CommandAdmission
+	(*ResumeDialogRequest)(nil),        // 51: sipbridge.control.v1.ResumeDialogRequest
+	(*Command)(nil),                    // 52: sipbridge.control.v1.Command
+	(*OperationResult)(nil),            // 53: sipbridge.control.v1.OperationResult
+	(*DialogRecovery)(nil),             // 54: sipbridge.control.v1.DialogRecovery
+	(*ContextRetirementProof)(nil),     // 55: sipbridge.control.v1.ContextRetirementProof
+	(*StateEffectRef)(nil),             // 56: sipbridge.control.v1.StateEffectRef
+	(*EffectAuthorization)(nil),        // 57: sipbridge.control.v1.EffectAuthorization
+	(*SendPermit)(nil),                 // 58: sipbridge.control.v1.SendPermit
+	(*EgressRequest)(nil),              // 59: sipbridge.control.v1.EgressRequest
+	(*FlowWrite)(nil),                  // 60: sipbridge.control.v1.FlowWrite
+	(*DeliveryResult)(nil),             // 61: sipbridge.control.v1.DeliveryResult
+	(*ApplicationProbe)(nil),           // 62: sipbridge.control.v1.ApplicationProbe
+	(*ApplicationStatus)(nil),          // 63: sipbridge.control.v1.ApplicationStatus
+	(*FlowClosed)(nil),                 // 64: sipbridge.control.v1.FlowClosed
+	(*DialogEvent)(nil),                // 65: sipbridge.control.v1.DialogEvent
+	(*ContextInspect)(nil),             // 66: sipbridge.control.v1.ContextInspect
+	(*ContextDelivery)(nil),            // 67: sipbridge.control.v1.ContextDelivery
+	(*FlowAdoptionRequest)(nil),        // 68: sipbridge.control.v1.FlowAdoptionRequest
+	(*FlowAdoptionResult)(nil),         // 69: sipbridge.control.v1.FlowAdoptionResult
+	nil,                                // 70: sipbridge.control.v1.Address.ParamsEntry
+	nil,                                // 71: sipbridge.control.v1.Via.ParamsEntry
+	nil,                                // 72: sipbridge.control.v1.SipMessage.AddressesEntry
 }
 var file_sipbridge_control_proto_depIdxs = []int32{
 	13,  // 0: sipbridge.control.v1.Envelope.hello:type_name -> sipbridge.control.v1.SessionHello
@@ -6147,139 +6224,140 @@ var file_sipbridge_control_proto_depIdxs = []int32{
 	34,  // 6: sipbridge.control.v1.Envelope.route_result:type_name -> sipbridge.control.v1.RouteResult
 	35,  // 7: sipbridge.control.v1.Envelope.ingest:type_name -> sipbridge.control.v1.OwnerIngest
 	37,  // 8: sipbridge.control.v1.Envelope.request:type_name -> sipbridge.control.v1.RequestPresented
-	51,  // 9: sipbridge.control.v1.Envelope.command:type_name -> sipbridge.control.v1.Command
-	52,  // 10: sipbridge.control.v1.Envelope.result:type_name -> sipbridge.control.v1.OperationResult
-	58,  // 11: sipbridge.control.v1.Envelope.egress:type_name -> sipbridge.control.v1.EgressRequest
-	59,  // 12: sipbridge.control.v1.Envelope.write:type_name -> sipbridge.control.v1.FlowWrite
-	60,  // 13: sipbridge.control.v1.Envelope.delivery:type_name -> sipbridge.control.v1.DeliveryResult
-	63,  // 14: sipbridge.control.v1.Envelope.flow_closed:type_name -> sipbridge.control.v1.FlowClosed
-	64,  // 15: sipbridge.control.v1.Envelope.dialog_event:type_name -> sipbridge.control.v1.DialogEvent
-	65,  // 16: sipbridge.control.v1.Envelope.inspect:type_name -> sipbridge.control.v1.ContextInspect
-	67,  // 17: sipbridge.control.v1.Envelope.flow_adoption:type_name -> sipbridge.control.v1.FlowAdoptionRequest
-	68,  // 18: sipbridge.control.v1.Envelope.flow_adoption_result:type_name -> sipbridge.control.v1.FlowAdoptionResult
-	57,  // 19: sipbridge.control.v1.Envelope.send_permit:type_name -> sipbridge.control.v1.SendPermit
-	59,  // 20: sipbridge.control.v1.Envelope.deliver_effect:type_name -> sipbridge.control.v1.FlowWrite
-	42,  // 21: sipbridge.control.v1.Envelope.credential_lookup:type_name -> sipbridge.control.v1.CredentialLookup
-	43,  // 22: sipbridge.control.v1.Envelope.credential_result:type_name -> sipbridge.control.v1.CredentialResult
-	59,  // 23: sipbridge.control.v1.Envelope.inspect_effect:type_name -> sipbridge.control.v1.FlowWrite
-	61,  // 24: sipbridge.control.v1.Envelope.probe_application:type_name -> sipbridge.control.v1.ApplicationProbe
-	62,  // 25: sipbridge.control.v1.Envelope.application_status:type_name -> sipbridge.control.v1.ApplicationStatus
+	52,  // 9: sipbridge.control.v1.Envelope.command:type_name -> sipbridge.control.v1.Command
+	53,  // 10: sipbridge.control.v1.Envelope.result:type_name -> sipbridge.control.v1.OperationResult
+	59,  // 11: sipbridge.control.v1.Envelope.egress:type_name -> sipbridge.control.v1.EgressRequest
+	60,  // 12: sipbridge.control.v1.Envelope.write:type_name -> sipbridge.control.v1.FlowWrite
+	61,  // 13: sipbridge.control.v1.Envelope.delivery:type_name -> sipbridge.control.v1.DeliveryResult
+	64,  // 14: sipbridge.control.v1.Envelope.flow_closed:type_name -> sipbridge.control.v1.FlowClosed
+	65,  // 15: sipbridge.control.v1.Envelope.dialog_event:type_name -> sipbridge.control.v1.DialogEvent
+	66,  // 16: sipbridge.control.v1.Envelope.inspect:type_name -> sipbridge.control.v1.ContextInspect
+	68,  // 17: sipbridge.control.v1.Envelope.flow_adoption:type_name -> sipbridge.control.v1.FlowAdoptionRequest
+	69,  // 18: sipbridge.control.v1.Envelope.flow_adoption_result:type_name -> sipbridge.control.v1.FlowAdoptionResult
+	58,  // 19: sipbridge.control.v1.Envelope.send_permit:type_name -> sipbridge.control.v1.SendPermit
+	60,  // 20: sipbridge.control.v1.Envelope.deliver_effect:type_name -> sipbridge.control.v1.FlowWrite
+	43,  // 21: sipbridge.control.v1.Envelope.credential_lookup:type_name -> sipbridge.control.v1.CredentialLookup
+	44,  // 22: sipbridge.control.v1.Envelope.credential_result:type_name -> sipbridge.control.v1.CredentialResult
+	60,  // 23: sipbridge.control.v1.Envelope.inspect_effect:type_name -> sipbridge.control.v1.FlowWrite
+	62,  // 24: sipbridge.control.v1.Envelope.probe_application:type_name -> sipbridge.control.v1.ApplicationProbe
+	63,  // 25: sipbridge.control.v1.Envelope.application_status:type_name -> sipbridge.control.v1.ApplicationStatus
 	15,  // 26: sipbridge.control.v1.Envelope.controller_contexts:type_name -> sipbridge.control.v1.ControllerContexts
 	16,  // 27: sipbridge.control.v1.Envelope.controller_contexts_result:type_name -> sipbridge.control.v1.ControllerContextsResult
 	38,  // 28: sipbridge.control.v1.Envelope.request_decision:type_name -> sipbridge.control.v1.RequestDecision
-	11,  // 29: sipbridge.control.v1.SessionHello.controller:type_name -> sipbridge.control.v1.ProcessRef
-	12,  // 30: sipbridge.control.v1.SessionHello.bounds:type_name -> sipbridge.control.v1.Bounds
-	14,  // 31: sipbridge.control.v1.SessionHello.recovery:type_name -> sipbridge.control.v1.ControllerRecovery
-	11,  // 32: sipbridge.control.v1.ControllerRecovery.application:type_name -> sipbridge.control.v1.ProcessRef
-	26,  // 33: sipbridge.control.v1.ControllerContextsResult.contexts:type_name -> sipbridge.control.v1.ContextRef
-	11,  // 34: sipbridge.control.v1.SessionHelloAck.sipbridge:type_name -> sipbridge.control.v1.ProcessRef
-	12,  // 35: sipbridge.control.v1.SessionHelloAck.bounds:type_name -> sipbridge.control.v1.Bounds
-	24,  // 36: sipbridge.control.v1.SessionHelloAck.state_authority:type_name -> sipbridge.control.v1.StateAuthority
-	18,  // 37: sipbridge.control.v1.SessionHelloAck.application_lease:type_name -> sipbridge.control.v1.ApplicationLease
-	20,  // 38: sipbridge.control.v1.SessionHelloAck.inbound_auth_policy:type_name -> sipbridge.control.v1.InboundAuthPolicy
-	0,   // 39: sipbridge.control.v1.SessionHelloAck.state_backend:type_name -> sipbridge.control.v1.SessionHelloAck.StateBackend
-	11,  // 40: sipbridge.control.v1.ApplicationLease.application:type_name -> sipbridge.control.v1.ProcessRef
-	24,  // 41: sipbridge.control.v1.ApplicationLease.authority:type_name -> sipbridge.control.v1.StateAuthority
-	11,  // 42: sipbridge.control.v1.ApplicationLease.holder:type_name -> sipbridge.control.v1.ProcessRef
-	21,  // 43: sipbridge.control.v1.SessionStatus.digest_challenge_policy:type_name -> sipbridge.control.v1.DigestChallengePolicy
-	11,  // 44: sipbridge.control.v1.FlowRef.ingress:type_name -> sipbridge.control.v1.ProcessRef
-	24,  // 45: sipbridge.control.v1.StateRef.authority:type_name -> sipbridge.control.v1.StateAuthority
-	11,  // 46: sipbridge.control.v1.ContextRef.owner:type_name -> sipbridge.control.v1.ProcessRef
-	25,  // 47: sipbridge.control.v1.ContextRef.state:type_name -> sipbridge.control.v1.StateRef
-	69,  // 48: sipbridge.control.v1.Address.params:type_name -> sipbridge.control.v1.Address.ParamsEntry
-	28,  // 49: sipbridge.control.v1.AddressList.values:type_name -> sipbridge.control.v1.Address
-	70,  // 50: sipbridge.control.v1.Via.params:type_name -> sipbridge.control.v1.Via.ParamsEntry
-	27,  // 51: sipbridge.control.v1.SipMessage.headers:type_name -> sipbridge.control.v1.Header
-	71,  // 52: sipbridge.control.v1.SipMessage.addresses:type_name -> sipbridge.control.v1.SipMessage.AddressesEntry
-	30,  // 53: sipbridge.control.v1.SipMessage.vias:type_name -> sipbridge.control.v1.Via
-	31,  // 54: sipbridge.control.v1.SipMessage.authorization:type_name -> sipbridge.control.v1.DigestCredentials
-	23,  // 55: sipbridge.control.v1.IngressReceived.flow:type_name -> sipbridge.control.v1.FlowRef
-	32,  // 56: sipbridge.control.v1.IngressReceived.message:type_name -> sipbridge.control.v1.SipMessage
-	26,  // 57: sipbridge.control.v1.IngressReceived.context:type_name -> sipbridge.control.v1.ContextRef
-	1,   // 58: sipbridge.control.v1.RouteResult.outcome:type_name -> sipbridge.control.v1.RouteResult.Outcome
-	11,  // 59: sipbridge.control.v1.RouteResult.controller:type_name -> sipbridge.control.v1.ProcessRef
-	26,  // 60: sipbridge.control.v1.OwnerIngest.context:type_name -> sipbridge.control.v1.ContextRef
-	11,  // 61: sipbridge.control.v1.OwnerIngest.application:type_name -> sipbridge.control.v1.ProcessRef
-	23,  // 62: sipbridge.control.v1.OwnerIngest.flow:type_name -> sipbridge.control.v1.FlowRef
-	2,   // 63: sipbridge.control.v1.OwnerIngest.admission:type_name -> sipbridge.control.v1.OwnerIngest.Admission
-	26,  // 64: sipbridge.control.v1.ContextSnapshot.context:type_name -> sipbridge.control.v1.ContextRef
-	11,  // 65: sipbridge.control.v1.ContextSnapshot.application:type_name -> sipbridge.control.v1.ProcessRef
-	3,   // 66: sipbridge.control.v1.ContextSnapshot.kind:type_name -> sipbridge.control.v1.ContextSnapshot.Kind
-	66,  // 67: sipbridge.control.v1.ContextSnapshot.delivery:type_name -> sipbridge.control.v1.ContextDelivery
-	11,  // 68: sipbridge.control.v1.ContextSnapshot.executor:type_name -> sipbridge.control.v1.ProcessRef
-	36,  // 69: sipbridge.control.v1.RequestPresented.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
-	32,  // 70: sipbridge.control.v1.RequestPresented.message:type_name -> sipbridge.control.v1.SipMessage
-	23,  // 71: sipbridge.control.v1.RequestPresented.flow:type_name -> sipbridge.control.v1.FlowRef
-	67,  // 72: sipbridge.control.v1.RequestPresented.flow_adoption:type_name -> sipbridge.control.v1.FlowAdoptionRequest
-	26,  // 73: sipbridge.control.v1.RequestDecision.context:type_name -> sipbridge.control.v1.ContextRef
-	49,  // 74: sipbridge.control.v1.RequestDecision.admission:type_name -> sipbridge.control.v1.CommandAdmission
-	2,   // 75: sipbridge.control.v1.RequestDecision.basis:type_name -> sipbridge.control.v1.OwnerIngest.Admission
-	66,  // 76: sipbridge.control.v1.RequestDecision.delivery:type_name -> sipbridge.control.v1.ContextDelivery
-	27,  // 77: sipbridge.control.v1.RequestDecision.headers:type_name -> sipbridge.control.v1.Header
-	46,  // 78: sipbridge.control.v1.RequestDecision.notify:type_name -> sipbridge.control.v1.DialogRequest
-	27,  // 79: sipbridge.control.v1.Respond.headers:type_name -> sipbridge.control.v1.Header
-	39,  // 80: sipbridge.control.v1.Respond.authority:type_name -> sipbridge.control.v1.ResponseAuthority
-	26,  // 81: sipbridge.control.v1.CredentialLookup.context:type_name -> sipbridge.control.v1.ContextRef
-	41,  // 82: sipbridge.control.v1.CredentialLookup.credential:type_name -> sipbridge.control.v1.CredentialRef
-	41,  // 83: sipbridge.control.v1.NetworkTarget.credential:type_name -> sipbridge.control.v1.CredentialRef
-	27,  // 84: sipbridge.control.v1.OpenUac.headers:type_name -> sipbridge.control.v1.Header
-	44,  // 85: sipbridge.control.v1.OpenUac.network:type_name -> sipbridge.control.v1.NetworkTarget
-	27,  // 86: sipbridge.control.v1.DialogRequest.headers:type_name -> sipbridge.control.v1.Header
-	47,  // 87: sipbridge.control.v1.DialogRequest.blf_capture:type_name -> sipbridge.control.v1.BlfCaptureAttribution
-	23,  // 88: sipbridge.control.v1.CommandAdmission.selected_flow:type_name -> sipbridge.control.v1.FlowRef
-	66,  // 89: sipbridge.control.v1.CommandAdmission.expected_delivery:type_name -> sipbridge.control.v1.ContextDelivery
-	66,  // 90: sipbridge.control.v1.CommandAdmission.fallback_delivery:type_name -> sipbridge.control.v1.ContextDelivery
-	26,  // 91: sipbridge.control.v1.Command.context:type_name -> sipbridge.control.v1.ContextRef
-	49,  // 92: sipbridge.control.v1.Command.admission:type_name -> sipbridge.control.v1.CommandAdmission
-	40,  // 93: sipbridge.control.v1.Command.respond:type_name -> sipbridge.control.v1.Respond
-	45,  // 94: sipbridge.control.v1.Command.open_uac:type_name -> sipbridge.control.v1.OpenUac
-	46,  // 95: sipbridge.control.v1.Command.dialog_request:type_name -> sipbridge.control.v1.DialogRequest
-	48,  // 96: sipbridge.control.v1.Command.cancel:type_name -> sipbridge.control.v1.Cancel
-	50,  // 97: sipbridge.control.v1.Command.resume_dialog_request:type_name -> sipbridge.control.v1.ResumeDialogRequest
-	4,   // 98: sipbridge.control.v1.OperationResult.certainty:type_name -> sipbridge.control.v1.OperationResult.Certainty
-	36,  // 99: sipbridge.control.v1.OperationResult.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
-	32,  // 100: sipbridge.control.v1.OperationResult.request:type_name -> sipbridge.control.v1.SipMessage
-	32,  // 101: sipbridge.control.v1.OperationResult.response:type_name -> sipbridge.control.v1.SipMessage
-	54,  // 102: sipbridge.control.v1.OperationResult.retirement_proof:type_name -> sipbridge.control.v1.ContextRetirementProof
-	53,  // 103: sipbridge.control.v1.OperationResult.dialog_recovery:type_name -> sipbridge.control.v1.DialogRecovery
-	5,   // 104: sipbridge.control.v1.DialogRecovery.disposition:type_name -> sipbridge.control.v1.DialogRecovery.Disposition
-	26,  // 105: sipbridge.control.v1.ContextRetirementProof.context:type_name -> sipbridge.control.v1.ContextRef
-	24,  // 106: sipbridge.control.v1.ContextRetirementProof.authority:type_name -> sipbridge.control.v1.StateAuthority
-	6,   // 107: sipbridge.control.v1.ContextRetirementProof.reason:type_name -> sipbridge.control.v1.ContextRetirementProof.Reason
-	26,  // 108: sipbridge.control.v1.StateEffectRef.context:type_name -> sipbridge.control.v1.ContextRef
-	55,  // 109: sipbridge.control.v1.EffectAuthorization.effect:type_name -> sipbridge.control.v1.StateEffectRef
-	7,   // 110: sipbridge.control.v1.EffectAuthorization.authority_class:type_name -> sipbridge.control.v1.EffectAuthorization.Class
-	56,  // 111: sipbridge.control.v1.SendPermit.authorization:type_name -> sipbridge.control.v1.EffectAuthorization
-	23,  // 112: sipbridge.control.v1.SendPermit.flow:type_name -> sipbridge.control.v1.FlowRef
-	36,  // 113: sipbridge.control.v1.EgressRequest.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
-	32,  // 114: sipbridge.control.v1.EgressRequest.message:type_name -> sipbridge.control.v1.SipMessage
-	23,  // 115: sipbridge.control.v1.EgressRequest.return_flow:type_name -> sipbridge.control.v1.FlowRef
-	56,  // 116: sipbridge.control.v1.EgressRequest.authorization:type_name -> sipbridge.control.v1.EffectAuthorization
-	23,  // 117: sipbridge.control.v1.FlowWrite.flow:type_name -> sipbridge.control.v1.FlowRef
-	55,  // 118: sipbridge.control.v1.FlowWrite.effect:type_name -> sipbridge.control.v1.StateEffectRef
-	57,  // 119: sipbridge.control.v1.FlowWrite.permit:type_name -> sipbridge.control.v1.SendPermit
-	8,   // 120: sipbridge.control.v1.DeliveryResult.outcome:type_name -> sipbridge.control.v1.DeliveryResult.Outcome
-	55,  // 121: sipbridge.control.v1.DeliveryResult.effect:type_name -> sipbridge.control.v1.StateEffectRef
-	26,  // 122: sipbridge.control.v1.ApplicationProbe.context:type_name -> sipbridge.control.v1.ContextRef
-	11,  // 123: sipbridge.control.v1.ApplicationProbe.application:type_name -> sipbridge.control.v1.ProcessRef
-	26,  // 124: sipbridge.control.v1.ApplicationStatus.context:type_name -> sipbridge.control.v1.ContextRef
-	11,  // 125: sipbridge.control.v1.ApplicationStatus.application:type_name -> sipbridge.control.v1.ProcessRef
-	23,  // 126: sipbridge.control.v1.FlowClosed.flow:type_name -> sipbridge.control.v1.FlowRef
-	9,   // 127: sipbridge.control.v1.DialogEvent.kind:type_name -> sipbridge.control.v1.DialogEvent.Kind
-	36,  // 128: sipbridge.control.v1.DialogEvent.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
-	32,  // 129: sipbridge.control.v1.DialogEvent.message:type_name -> sipbridge.control.v1.SipMessage
-	26,  // 130: sipbridge.control.v1.ContextInspect.context:type_name -> sipbridge.control.v1.ContextRef
-	23,  // 131: sipbridge.control.v1.ContextDelivery.flow:type_name -> sipbridge.control.v1.FlowRef
-	26,  // 132: sipbridge.control.v1.FlowAdoptionRequest.context:type_name -> sipbridge.control.v1.ContextRef
-	11,  // 133: sipbridge.control.v1.FlowAdoptionRequest.application:type_name -> sipbridge.control.v1.ProcessRef
-	23,  // 134: sipbridge.control.v1.FlowAdoptionRequest.flow:type_name -> sipbridge.control.v1.FlowRef
-	66,  // 135: sipbridge.control.v1.FlowAdoptionResult.receipt:type_name -> sipbridge.control.v1.ContextDelivery
-	29,  // 136: sipbridge.control.v1.SipMessage.AddressesEntry.value:type_name -> sipbridge.control.v1.AddressList
-	137, // [137:137] is the sub-list for method output_type
-	137, // [137:137] is the sub-list for method input_type
-	137, // [137:137] is the sub-list for extension type_name
-	137, // [137:137] is the sub-list for extension extendee
-	0,   // [0:137] is the sub-list for field type_name
+	39,  // 29: sipbridge.control.v1.Envelope.subscription_reset:type_name -> sipbridge.control.v1.SubscriptionReset
+	11,  // 30: sipbridge.control.v1.SessionHello.controller:type_name -> sipbridge.control.v1.ProcessRef
+	12,  // 31: sipbridge.control.v1.SessionHello.bounds:type_name -> sipbridge.control.v1.Bounds
+	14,  // 32: sipbridge.control.v1.SessionHello.recovery:type_name -> sipbridge.control.v1.ControllerRecovery
+	11,  // 33: sipbridge.control.v1.ControllerRecovery.application:type_name -> sipbridge.control.v1.ProcessRef
+	26,  // 34: sipbridge.control.v1.ControllerContextsResult.contexts:type_name -> sipbridge.control.v1.ContextRef
+	11,  // 35: sipbridge.control.v1.SessionHelloAck.sipbridge:type_name -> sipbridge.control.v1.ProcessRef
+	12,  // 36: sipbridge.control.v1.SessionHelloAck.bounds:type_name -> sipbridge.control.v1.Bounds
+	24,  // 37: sipbridge.control.v1.SessionHelloAck.state_authority:type_name -> sipbridge.control.v1.StateAuthority
+	18,  // 38: sipbridge.control.v1.SessionHelloAck.application_lease:type_name -> sipbridge.control.v1.ApplicationLease
+	20,  // 39: sipbridge.control.v1.SessionHelloAck.inbound_auth_policy:type_name -> sipbridge.control.v1.InboundAuthPolicy
+	0,   // 40: sipbridge.control.v1.SessionHelloAck.state_backend:type_name -> sipbridge.control.v1.SessionHelloAck.StateBackend
+	11,  // 41: sipbridge.control.v1.ApplicationLease.application:type_name -> sipbridge.control.v1.ProcessRef
+	24,  // 42: sipbridge.control.v1.ApplicationLease.authority:type_name -> sipbridge.control.v1.StateAuthority
+	11,  // 43: sipbridge.control.v1.ApplicationLease.holder:type_name -> sipbridge.control.v1.ProcessRef
+	21,  // 44: sipbridge.control.v1.SessionStatus.digest_challenge_policy:type_name -> sipbridge.control.v1.DigestChallengePolicy
+	11,  // 45: sipbridge.control.v1.FlowRef.ingress:type_name -> sipbridge.control.v1.ProcessRef
+	24,  // 46: sipbridge.control.v1.StateRef.authority:type_name -> sipbridge.control.v1.StateAuthority
+	11,  // 47: sipbridge.control.v1.ContextRef.owner:type_name -> sipbridge.control.v1.ProcessRef
+	25,  // 48: sipbridge.control.v1.ContextRef.state:type_name -> sipbridge.control.v1.StateRef
+	70,  // 49: sipbridge.control.v1.Address.params:type_name -> sipbridge.control.v1.Address.ParamsEntry
+	28,  // 50: sipbridge.control.v1.AddressList.values:type_name -> sipbridge.control.v1.Address
+	71,  // 51: sipbridge.control.v1.Via.params:type_name -> sipbridge.control.v1.Via.ParamsEntry
+	27,  // 52: sipbridge.control.v1.SipMessage.headers:type_name -> sipbridge.control.v1.Header
+	72,  // 53: sipbridge.control.v1.SipMessage.addresses:type_name -> sipbridge.control.v1.SipMessage.AddressesEntry
+	30,  // 54: sipbridge.control.v1.SipMessage.vias:type_name -> sipbridge.control.v1.Via
+	31,  // 55: sipbridge.control.v1.SipMessage.authorization:type_name -> sipbridge.control.v1.DigestCredentials
+	23,  // 56: sipbridge.control.v1.IngressReceived.flow:type_name -> sipbridge.control.v1.FlowRef
+	32,  // 57: sipbridge.control.v1.IngressReceived.message:type_name -> sipbridge.control.v1.SipMessage
+	26,  // 58: sipbridge.control.v1.IngressReceived.context:type_name -> sipbridge.control.v1.ContextRef
+	1,   // 59: sipbridge.control.v1.RouteResult.outcome:type_name -> sipbridge.control.v1.RouteResult.Outcome
+	11,  // 60: sipbridge.control.v1.RouteResult.controller:type_name -> sipbridge.control.v1.ProcessRef
+	26,  // 61: sipbridge.control.v1.OwnerIngest.context:type_name -> sipbridge.control.v1.ContextRef
+	11,  // 62: sipbridge.control.v1.OwnerIngest.application:type_name -> sipbridge.control.v1.ProcessRef
+	23,  // 63: sipbridge.control.v1.OwnerIngest.flow:type_name -> sipbridge.control.v1.FlowRef
+	2,   // 64: sipbridge.control.v1.OwnerIngest.admission:type_name -> sipbridge.control.v1.OwnerIngest.Admission
+	26,  // 65: sipbridge.control.v1.ContextSnapshot.context:type_name -> sipbridge.control.v1.ContextRef
+	11,  // 66: sipbridge.control.v1.ContextSnapshot.application:type_name -> sipbridge.control.v1.ProcessRef
+	3,   // 67: sipbridge.control.v1.ContextSnapshot.kind:type_name -> sipbridge.control.v1.ContextSnapshot.Kind
+	67,  // 68: sipbridge.control.v1.ContextSnapshot.delivery:type_name -> sipbridge.control.v1.ContextDelivery
+	11,  // 69: sipbridge.control.v1.ContextSnapshot.executor:type_name -> sipbridge.control.v1.ProcessRef
+	36,  // 70: sipbridge.control.v1.RequestPresented.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
+	32,  // 71: sipbridge.control.v1.RequestPresented.message:type_name -> sipbridge.control.v1.SipMessage
+	23,  // 72: sipbridge.control.v1.RequestPresented.flow:type_name -> sipbridge.control.v1.FlowRef
+	68,  // 73: sipbridge.control.v1.RequestPresented.flow_adoption:type_name -> sipbridge.control.v1.FlowAdoptionRequest
+	26,  // 74: sipbridge.control.v1.RequestDecision.context:type_name -> sipbridge.control.v1.ContextRef
+	50,  // 75: sipbridge.control.v1.RequestDecision.admission:type_name -> sipbridge.control.v1.CommandAdmission
+	2,   // 76: sipbridge.control.v1.RequestDecision.basis:type_name -> sipbridge.control.v1.OwnerIngest.Admission
+	67,  // 77: sipbridge.control.v1.RequestDecision.delivery:type_name -> sipbridge.control.v1.ContextDelivery
+	27,  // 78: sipbridge.control.v1.RequestDecision.headers:type_name -> sipbridge.control.v1.Header
+	47,  // 79: sipbridge.control.v1.RequestDecision.notify:type_name -> sipbridge.control.v1.DialogRequest
+	27,  // 80: sipbridge.control.v1.Respond.headers:type_name -> sipbridge.control.v1.Header
+	40,  // 81: sipbridge.control.v1.Respond.authority:type_name -> sipbridge.control.v1.ResponseAuthority
+	26,  // 82: sipbridge.control.v1.CredentialLookup.context:type_name -> sipbridge.control.v1.ContextRef
+	42,  // 83: sipbridge.control.v1.CredentialLookup.credential:type_name -> sipbridge.control.v1.CredentialRef
+	42,  // 84: sipbridge.control.v1.NetworkTarget.credential:type_name -> sipbridge.control.v1.CredentialRef
+	27,  // 85: sipbridge.control.v1.OpenUac.headers:type_name -> sipbridge.control.v1.Header
+	45,  // 86: sipbridge.control.v1.OpenUac.network:type_name -> sipbridge.control.v1.NetworkTarget
+	27,  // 87: sipbridge.control.v1.DialogRequest.headers:type_name -> sipbridge.control.v1.Header
+	48,  // 88: sipbridge.control.v1.DialogRequest.blf_capture:type_name -> sipbridge.control.v1.BlfCaptureAttribution
+	23,  // 89: sipbridge.control.v1.CommandAdmission.selected_flow:type_name -> sipbridge.control.v1.FlowRef
+	67,  // 90: sipbridge.control.v1.CommandAdmission.expected_delivery:type_name -> sipbridge.control.v1.ContextDelivery
+	67,  // 91: sipbridge.control.v1.CommandAdmission.fallback_delivery:type_name -> sipbridge.control.v1.ContextDelivery
+	26,  // 92: sipbridge.control.v1.Command.context:type_name -> sipbridge.control.v1.ContextRef
+	50,  // 93: sipbridge.control.v1.Command.admission:type_name -> sipbridge.control.v1.CommandAdmission
+	41,  // 94: sipbridge.control.v1.Command.respond:type_name -> sipbridge.control.v1.Respond
+	46,  // 95: sipbridge.control.v1.Command.open_uac:type_name -> sipbridge.control.v1.OpenUac
+	47,  // 96: sipbridge.control.v1.Command.dialog_request:type_name -> sipbridge.control.v1.DialogRequest
+	49,  // 97: sipbridge.control.v1.Command.cancel:type_name -> sipbridge.control.v1.Cancel
+	51,  // 98: sipbridge.control.v1.Command.resume_dialog_request:type_name -> sipbridge.control.v1.ResumeDialogRequest
+	4,   // 99: sipbridge.control.v1.OperationResult.certainty:type_name -> sipbridge.control.v1.OperationResult.Certainty
+	36,  // 100: sipbridge.control.v1.OperationResult.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
+	32,  // 101: sipbridge.control.v1.OperationResult.request:type_name -> sipbridge.control.v1.SipMessage
+	32,  // 102: sipbridge.control.v1.OperationResult.response:type_name -> sipbridge.control.v1.SipMessage
+	55,  // 103: sipbridge.control.v1.OperationResult.retirement_proof:type_name -> sipbridge.control.v1.ContextRetirementProof
+	54,  // 104: sipbridge.control.v1.OperationResult.dialog_recovery:type_name -> sipbridge.control.v1.DialogRecovery
+	5,   // 105: sipbridge.control.v1.DialogRecovery.disposition:type_name -> sipbridge.control.v1.DialogRecovery.Disposition
+	26,  // 106: sipbridge.control.v1.ContextRetirementProof.context:type_name -> sipbridge.control.v1.ContextRef
+	24,  // 107: sipbridge.control.v1.ContextRetirementProof.authority:type_name -> sipbridge.control.v1.StateAuthority
+	6,   // 108: sipbridge.control.v1.ContextRetirementProof.reason:type_name -> sipbridge.control.v1.ContextRetirementProof.Reason
+	26,  // 109: sipbridge.control.v1.StateEffectRef.context:type_name -> sipbridge.control.v1.ContextRef
+	56,  // 110: sipbridge.control.v1.EffectAuthorization.effect:type_name -> sipbridge.control.v1.StateEffectRef
+	7,   // 111: sipbridge.control.v1.EffectAuthorization.authority_class:type_name -> sipbridge.control.v1.EffectAuthorization.Class
+	57,  // 112: sipbridge.control.v1.SendPermit.authorization:type_name -> sipbridge.control.v1.EffectAuthorization
+	23,  // 113: sipbridge.control.v1.SendPermit.flow:type_name -> sipbridge.control.v1.FlowRef
+	36,  // 114: sipbridge.control.v1.EgressRequest.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
+	32,  // 115: sipbridge.control.v1.EgressRequest.message:type_name -> sipbridge.control.v1.SipMessage
+	23,  // 116: sipbridge.control.v1.EgressRequest.return_flow:type_name -> sipbridge.control.v1.FlowRef
+	57,  // 117: sipbridge.control.v1.EgressRequest.authorization:type_name -> sipbridge.control.v1.EffectAuthorization
+	23,  // 118: sipbridge.control.v1.FlowWrite.flow:type_name -> sipbridge.control.v1.FlowRef
+	56,  // 119: sipbridge.control.v1.FlowWrite.effect:type_name -> sipbridge.control.v1.StateEffectRef
+	58,  // 120: sipbridge.control.v1.FlowWrite.permit:type_name -> sipbridge.control.v1.SendPermit
+	8,   // 121: sipbridge.control.v1.DeliveryResult.outcome:type_name -> sipbridge.control.v1.DeliveryResult.Outcome
+	56,  // 122: sipbridge.control.v1.DeliveryResult.effect:type_name -> sipbridge.control.v1.StateEffectRef
+	26,  // 123: sipbridge.control.v1.ApplicationProbe.context:type_name -> sipbridge.control.v1.ContextRef
+	11,  // 124: sipbridge.control.v1.ApplicationProbe.application:type_name -> sipbridge.control.v1.ProcessRef
+	26,  // 125: sipbridge.control.v1.ApplicationStatus.context:type_name -> sipbridge.control.v1.ContextRef
+	11,  // 126: sipbridge.control.v1.ApplicationStatus.application:type_name -> sipbridge.control.v1.ProcessRef
+	23,  // 127: sipbridge.control.v1.FlowClosed.flow:type_name -> sipbridge.control.v1.FlowRef
+	9,   // 128: sipbridge.control.v1.DialogEvent.kind:type_name -> sipbridge.control.v1.DialogEvent.Kind
+	36,  // 129: sipbridge.control.v1.DialogEvent.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
+	32,  // 130: sipbridge.control.v1.DialogEvent.message:type_name -> sipbridge.control.v1.SipMessage
+	26,  // 131: sipbridge.control.v1.ContextInspect.context:type_name -> sipbridge.control.v1.ContextRef
+	23,  // 132: sipbridge.control.v1.ContextDelivery.flow:type_name -> sipbridge.control.v1.FlowRef
+	26,  // 133: sipbridge.control.v1.FlowAdoptionRequest.context:type_name -> sipbridge.control.v1.ContextRef
+	11,  // 134: sipbridge.control.v1.FlowAdoptionRequest.application:type_name -> sipbridge.control.v1.ProcessRef
+	23,  // 135: sipbridge.control.v1.FlowAdoptionRequest.flow:type_name -> sipbridge.control.v1.FlowRef
+	67,  // 136: sipbridge.control.v1.FlowAdoptionResult.receipt:type_name -> sipbridge.control.v1.ContextDelivery
+	29,  // 137: sipbridge.control.v1.SipMessage.AddressesEntry.value:type_name -> sipbridge.control.v1.AddressList
+	138, // [138:138] is the sub-list for method output_type
+	138, // [138:138] is the sub-list for method input_type
+	138, // [138:138] is the sub-list for extension type_name
+	138, // [138:138] is the sub-list for extension extendee
+	0,   // [0:138] is the sub-list for field type_name
 }
 
 func init() { file_sipbridge_control_proto_init() }
@@ -6317,11 +6395,12 @@ func file_sipbridge_control_proto_init() {
 		(*Envelope_ControllerContexts)(nil),
 		(*Envelope_ControllerContextsResult)(nil),
 		(*Envelope_RequestDecision)(nil),
+		(*Envelope_SubscriptionReset)(nil),
 	}
 	file_sipbridge_control_proto_msgTypes[28].OneofWrappers = []any{}
-	file_sipbridge_control_proto_msgTypes[35].OneofWrappers = []any{}
-	file_sipbridge_control_proto_msgTypes[38].OneofWrappers = []any{}
-	file_sipbridge_control_proto_msgTypes[41].OneofWrappers = []any{
+	file_sipbridge_control_proto_msgTypes[36].OneofWrappers = []any{}
+	file_sipbridge_control_proto_msgTypes[39].OneofWrappers = []any{}
+	file_sipbridge_control_proto_msgTypes[42].OneofWrappers = []any{
 		(*Command_Respond)(nil),
 		(*Command_OpenUac)(nil),
 		(*Command_DialogRequest)(nil),
@@ -6334,7 +6413,7 @@ func file_sipbridge_control_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sipbridge_control_proto_rawDesc), len(file_sipbridge_control_proto_rawDesc)),
 			NumEnums:      10,
-			NumMessages:   62,
+			NumMessages:   63,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

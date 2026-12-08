@@ -74,6 +74,20 @@ func (p *Peer) HasCapability(capability string) bool {
 	return slices.Contains(p.session.capabilities, capability)
 }
 
+// SetSubscriptionGeneration enrolls this ready session for a presence reset.
+func (p *Peer) SetSubscriptionGeneration(generation uint64) bool {
+	session := p.session
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	status := session.status
+	if generation == 0 || generation < session.subscriptionGeneration || session.ctx.Err() != nil ||
+		!status.GetRetainedReady() || !status.GetBindingsReady() || !status.GetAdmitSubscriptions() {
+		return false
+	}
+	session.subscriptionGeneration = generation
+	return true
+}
+
 func (p *Peer) Call(ctx context.Context, e *pb.Envelope) (*pb.Envelope, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -199,15 +213,23 @@ func (s *Server) HasReadyPeer() bool {
 }
 
 func (s *Server) ReadyPeers() []*Peer {
-	return s.readyPeers(false)
+	return s.readyPeers(nil)
 }
 
 // CallAdmissionPeers lists ready controllers accepting fresh INVITEs.
 func (s *Server) CallAdmissionPeers() []*Peer {
-	return s.readyPeers(true)
+	return s.readyPeers(func(p *session) bool { return p.status.GetAdmitCalls() })
 }
 
-func (s *Server) readyPeers(requireCallAdmission bool) []*Peer {
+// SubscriptionAdmissionPeers selects sessions for the active presence store.
+func (s *Server) SubscriptionAdmissionPeers(generation uint64) []*Peer {
+	return s.readyPeers(func(p *session) bool {
+		return p.status.GetAdmitSubscriptions() && p.subscriptionGeneration == generation
+	})
+}
+
+// eligible reads session fields while the session mutex is held.
+func (s *Server) readyPeers(eligible func(*session) bool) []*Peer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	peers := make([]*Peer, 0)
@@ -218,7 +240,7 @@ func (s *Server) readyPeers(requireCallAdmission bool) []*Peer {
 		}
 		p.mu.Lock()
 		ready := p.status.GetRetainedReady() && p.status.GetBindingsReady() &&
-			(!requireCallAdmission || p.status.GetAdmitCalls())
+			(eligible == nil || eligible(p))
 		p.mu.Unlock()
 		if ready {
 			peers = append(peers, &Peer{p})

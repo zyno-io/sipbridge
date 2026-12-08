@@ -5,7 +5,7 @@
   "sha256": {
     "cmd/sipbridge-state-inspect/main.go": "723d70e14e6cbba1109d243cdbea2aac26e7f623ca9e5599d313279d619ef271",
     "dependencies/sipgo.sha256": "07e761f123f1b6e823b6fce0f6e19aaafa04acee3a7908ce7c4228d407d0c984",
-    "internal/engine/ingress.go": "7e6f74116f24926f0d36eeae46e2f5a92718e8b3beea085e85e89492454ddd0c",
+    "internal/engine/ingress.go": "1b7f3f3e50739be86f6510d7911f56a39627a1595d4cf22555b129499d3fc167",
     "internal/engine/ingress_drain.go": "609141a4935ac3456f3a22d38e5ddc5f40e03e8d6495138bcf081422c6c4ff0c",
     "internal/engine/native_client_cancel.go": "12b02ee364e82c5e0f99f4f0ca6b0e8c1879c5d26c4d25072bd0caf8980317b5",
     "internal/engine/native_client_transition.go": "3971def345bdcda4caa59226c665f0ef63200948ebdd52b7a495defb0057a538",
@@ -146,7 +146,7 @@
     "internal/engine/redis_response_metadata.go": "13fd72c9d83bb4add30d7e07af2f14a120ab5d2393f382557e8ad80e9a3aa3e7",
     "internal/engine/redis_result_expiry.go": "703bfe8ff760d558f39f412fa66f1a2dd33be78a22b68571e54910acc66dad0a",
     "internal/engine/redis_retained_ack_output.go": "a47f71261cb16080e01132901ec1a7174ebc24cd6a7a965b044b32bfe0b02c01",
-    "internal/engine/redis_serving.go": "7161f88686e037a4f87af799a7ed2456a8bece49bdd808b44c02c727b9df2085",
+    "internal/engine/redis_serving.go": "f03e598d8572086248aefa49ebcb1f6ddce99b6d1d794058f5007fab9f7faab0",
     "internal/engine/redis_successful_ack_release.go": "e05fd223c30166d84a6bce8915d73e0a03af298fc6890188d2bcd173a752cecd",
     "internal/engine/redis_successful_ack_replay.go": "e1e80ae00bbf38213c62c088288f3f0c1c5dd68038586f39d0302904a3509750",
     "internal/engine/redis_uac_ack.go": "1a1947ac864026b8088a179e84a65842025b0edcb409bb2b19c76e04284bb4e8",

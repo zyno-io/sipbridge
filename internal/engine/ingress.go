@@ -117,6 +117,8 @@ type Ingress struct {
 	drainHintCount   atomic.Int64
 	drainReports     atomic.Int64
 
+	subscriptionGeneration func() uint64
+
 	admissionCounters *AdmissionCounters
 }
 
@@ -149,6 +151,8 @@ type IngressOptions struct {
 	OnFlowClosed        func(*pb.FlowRef)
 	MethodPolicy        MethodPolicy
 	AuthPolicy          *pb.InboundAuthPolicy
+
+	SubscriptionGeneration func() uint64
 }
 
 func NewIngress(process *pb.ProcessRef, server *control.Server, listener string, max int, options ...IngressOptions) *Ingress {
@@ -161,7 +165,7 @@ func NewIngress(process *pb.ProcessRef, server *control.Server, listener string,
 		authPolicy = proto.Clone(selected.AuthPolicy).(*pb.InboundAuthPolicy)
 	}
 	limits := selected.Limits.Resolve()
-	return &Ingress{limits: selected.Limits, admissionCounters: selected.AdmissionCounters, process: process, control: server, listener: listener, preferred: selected.PreferredController, sourceIP: append(net.IP(nil), selected.SourceIP...), capture: selected.Capture, onRouteTiming: selected.OnRouteTiming, onFlowClosed: selected.OnFlowClosed, directRequest: selected.DirectRequest, directCompletion: selected.DirectCompletion, directReject: selected.DirectReject, methodPolicy: selected.MethodPolicy, authPolicy: authPolicy, max: max, slots: make(chan struct{}, max), writes: make(chan struct{}, limits.WriteLimit), flows: make(map[string]*physicalFlow), peers: make(map[string]*physicalFlow), messages: make(chan struct{}, limits.UDPQueue), drainWake: make(chan struct{}, 1)}
+	return &Ingress{limits: selected.Limits, admissionCounters: selected.AdmissionCounters, process: process, control: server, listener: listener, preferred: selected.PreferredController, sourceIP: append(net.IP(nil), selected.SourceIP...), capture: selected.Capture, onRouteTiming: selected.OnRouteTiming, onFlowClosed: selected.OnFlowClosed, directRequest: selected.DirectRequest, directCompletion: selected.DirectCompletion, directReject: selected.DirectReject, subscriptionGeneration: selected.SubscriptionGeneration, methodPolicy: selected.MethodPolicy, authPolicy: authPolicy, max: max, slots: make(chan struct{}, max), writes: make(chan struct{}, limits.WriteLimit), flows: make(map[string]*physicalFlow), peers: make(map[string]*physicalFlow), messages: make(chan struct{}, limits.UDPQueue), drainWake: make(chan struct{}, 1)}
 }
 
 func (i *Ingress) Serve(ctx context.Context, listener net.Listener, cfg *tls.Config) error {
@@ -477,7 +481,9 @@ func (i *Ingress) routeWithinParsed(ctx context.Context, flow *physicalFlow, mes
 		return
 	}
 	var peers []*control.Peer
-	if i.directRequest != nil && initialInvite(parsed) {
+	if i.subscriptionGeneration != nil && message.GetMethod() == "SUBSCRIBE" {
+		peers = i.control.SubscriptionAdmissionPeers(i.subscriptionGeneration())
+	} else if i.directRequest != nil && initialInvite(parsed) {
 		peers = i.control.CallAdmissionPeers()
 	} else {
 		peers = i.control.ReadyPeers()

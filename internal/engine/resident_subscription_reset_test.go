@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	"github.com/emiago/sipgo/sip"
 	"github.com/emiago/sipgo/sip/portable"
 	"google.golang.org/protobuf/proto"
 	"sipbridge/internal/control"
@@ -35,7 +37,27 @@ func TestResidentSubscriptionResetUsesOwnedDialogsAndPreservesNewGeneration(t *t
 
 	old, oldNotify := subscribe("old", "dialog;id=device", nil)
 	current, _ := subscribe("current", "message-summary", proto.Uint64(2))
-	_, resetConn, resetSession := residentSecondController(t, e, ctx, control.SubscriptionResetCapability)
+	replacement, resetConn, resetSession := residentSecondController(t, e, ctx, control.SubscriptionResetCapability)
+	var presentedTo string
+	ingress := NewIngress(e.cfg.Process, e.control, "", 1, IngressOptions{
+		PreferredController:    peer.Process().InstanceId,
+		SubscriptionGeneration: e.SubscriptionGeneration,
+		DirectRequest: func(_ context.Context, selected *control.Peer, _ *pb.FlowRef, _ *pb.SipMessage, _ sip.Message, _ portable.Message) error {
+			presentedTo = selected.SessionID()
+			return nil
+		},
+	})
+	assertRoute := func(method string, want *control.Peer) {
+		t.Helper()
+		presentedTo = ""
+		ingress.routeWithin(ctx, &physicalFlow{ref: flow}, stateTestRequest(method, 1, "", "generation-routing"),
+			func(status int) { t.Fatalf("%s rejected with %d", method, status) },
+			func() { t.Fatalf("%s unavailable", method) })
+		if presentedTo != want.SessionID() {
+			t.Fatalf("%s presented to %s, want %s", method, presentedTo, want.SessionID())
+		}
+	}
+	assertRoute("SUBSCRIBE", peer)
 	reset := func(id string, generation uint64) *pb.OperationResult {
 		t.Helper()
 		writeControllerEnvelope(t, ctx, resetConn, &pb.Envelope{SessionId: resetSession, CorrelationId: id, RemainingBudgetMs: 2000,
@@ -75,6 +97,9 @@ func TestResidentSubscriptionResetUsesOwnedDialogsAndPreservesNewGeneration(t *t
 		!strings.Contains(string(terminal.WireBytes()), "Event: dialog;id=device\r\nSubscription-State: terminated;reason=deactivated\r\n") {
 		t.Fatal("terminal NOTIFY lost its subscription identity", string(terminal.WireBytes()))
 	}
+	assertRoute("SUBSCRIBE", replacement)
+	assertRoute("REGISTER", peer)
+	assertRoute("INVITE", peer)
 	if result := reset("reset-retry", 2); result.Certainty != pb.OperationResult_COMPLETED {
 		t.Fatal("retry did not finish", result)
 	}

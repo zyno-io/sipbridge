@@ -901,8 +901,18 @@ the same generation and cannot move the dialog to a replacement presence store.
 
 After the replacement store can accept new subscriptions, an authenticated
 controller sends `subscriptionReset` with its positive, monotonically increasing
-generation to each serving SIPbridge. The receiver fences older admissions and
-sweeps its local subscriptions below that generation. It commits a final,
+generation to each serving SIPbridge. The sender must advertise retained,
+binding and subscription readiness on that session. The receiver records the
+sender's generation and selects only ready sessions that have sent a reset for
+the active generation for new SUBSCRIBE presentations. Generation zero uses
+ready sessions before the first reset. The new selection takes effect before
+the sweep sends terminal NOTIFY requests. Each newly connected session joins
+the active subscription pool by sending its generation, including when another
+session has already completed the sweep. REGISTER, INVITE and retained native
+completion keep their existing selection rules.
+
+The receiver fences older admissions and sweeps its local subscriptions
+below the active generation. It commits a final,
 bodyless `NOTIFY` with `terminated;reason=deactivated` through the existing
 native send path on each surviving flow. The original event identity, SIP dialog
 and next local CSeq are preserved. A closed flow retires only its subscription.

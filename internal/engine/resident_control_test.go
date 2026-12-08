@@ -40,7 +40,7 @@ func residentControlFixture(t *testing.T, direct ...bool) (*ResidentMemory, *con
 	var e *ResidentMemory
 	capabilities := []string{Capability, control.StateCapability, control.NativeCompletionCapability, control.CommandAdmissionCapability}
 	if len(direct) > 0 && direct[0] {
-		capabilities = append(capabilities, control.CommandBudgetCapability, control.DialogContinuityCapability, control.RequestDecisionCapability)
+		capabilities = append(capabilities, control.CommandBudgetCapability, control.DialogContinuityCapability, control.RequestDecisionCapability, control.SubscriptionResetCapability)
 	}
 	if len(direct) > 1 && direct[1] {
 		capabilities = append(capabilities, control.ReinviteAckCapability)

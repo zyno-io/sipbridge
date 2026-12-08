@@ -58,6 +58,11 @@ func (e *ResidentMemory) fireResidentSubscriptionDeadline(item residentDeadline)
 		return true
 	}
 	event, err := e.stageResidentEventLocked(c, kind, nil, "", now.Add(2*time.Minute))
+	if err != nil && sub.Terminating {
+		e.endResidentSubscriptionFlowLocked(c)
+		c.mu.Unlock()
+		return true
+	}
 	if err != nil {
 		c.mu.Unlock()
 		return true

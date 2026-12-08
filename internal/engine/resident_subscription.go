@@ -63,7 +63,8 @@ func (e *ResidentMemory) prepareResidentNotify(c *residentContext, command *pb.D
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return sub, &residentTransaction{native: native, attribution: attribution, flow: proto.Clone(c.flow).(*pb.FlowRef), application: proto.Clone(c.snapshot.Application).(*pb.ProcessRef)}, effects, nil
+	return sub, &residentTransaction{native: native, attribution: attribution, flow: proto.Clone(c.flow).(*pb.FlowRef),
+		application: proto.Clone(c.snapshot.Application).(*pb.ProcessRef), finalSubscriptionNotify: sub.Final}, effects, nil
 }
 
 func (e *ResidentMemory) nativeAdvertisement() nativeSIPAdvertisement {

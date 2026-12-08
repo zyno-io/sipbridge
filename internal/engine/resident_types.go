@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/emiago/sipgo/sip/portable"
@@ -28,6 +29,10 @@ type ResidentMemory struct {
 	authority   *pb.StateAuthority
 	ctx         context.Context
 	cancel      context.CancelFunc
+
+	subscriptionGeneration atomic.Uint64
+	subscriptionResetMu    sync.Mutex
+	subscriptionResetDone  uint64
 
 	mu                  sync.Mutex
 	closed              bool
@@ -95,6 +100,8 @@ type residentContext struct {
 	command               *residentCommand
 	commandOperation      string
 	commandFingerprint    [32]byte
+
+	subscriptionGeneration uint64
 }
 
 type residentAdmission struct {
@@ -121,6 +128,7 @@ type residentTransaction struct {
 	charged                 int64
 	retired                 bool
 	reliableRegisterWritten bool
+	finalSubscriptionNotify bool
 	inviteWritten           bool
 	wireHash                [32]byte
 	command                 *residentCommand

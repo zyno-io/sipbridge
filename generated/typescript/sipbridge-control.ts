@@ -50,6 +50,7 @@ export interface Envelope {
         | { $case: 'controllerContexts'; controllerContexts: ControllerContexts }
         | { $case: 'controllerContextsResult'; controllerContextsResult: ControllerContextsResult }
         | { $case: 'requestDecision'; requestDecision: RequestDecision }
+        | { $case: 'subscriptionReset'; subscriptionReset: SubscriptionReset }
         | undefined;
 }
 
@@ -534,6 +535,12 @@ export interface RequestDecision {
     body: Buffer;
     notify?: DialogRequest | undefined;
     nativeCallId?: string | undefined;
+    subscriptionGeneration?: bigint | undefined;
+}
+
+/** Retire this SIPbridge's local subscriptions from earlier presence generations. */
+export interface SubscriptionReset {
+    generation: bigint;
 }
 
 /**
@@ -1275,7 +1282,23 @@ export const Envelope: MessageFns<Envelope> = {
                                                                                                                       object.request_decision
                                                                                                                   )
                                                                                                           }
-                                                                                                        : undefined
+                                                                                                        : isSet(object.subscriptionReset)
+                                                                                                          ? {
+                                                                                                                $case: 'subscriptionReset',
+                                                                                                                subscriptionReset:
+                                                                                                                    SubscriptionReset.fromJSON(
+                                                                                                                        object.subscriptionReset
+                                                                                                                    )
+                                                                                                            }
+                                                                                                          : isSet(object.subscription_reset)
+                                                                                                            ? {
+                                                                                                                  $case: 'subscriptionReset',
+                                                                                                                  subscriptionReset:
+                                                                                                                      SubscriptionReset.fromJSON(
+                                                                                                                          object.subscription_reset
+                                                                                                                      )
+                                                                                                              }
+                                                                                                            : undefined
         };
     },
 
@@ -1348,6 +1371,8 @@ export const Envelope: MessageFns<Envelope> = {
             obj.controllerContextsResult = ControllerContextsResult.toJSON(message.payload.controllerContextsResult);
         } else if (message.payload?.$case === 'requestDecision') {
             obj.requestDecision = RequestDecision.toJSON(message.payload.requestDecision);
+        } else if (message.payload?.$case === 'subscriptionReset') {
+            obj.subscriptionReset = SubscriptionReset.toJSON(message.payload.subscriptionReset);
         }
         return obj;
     }
@@ -2695,6 +2720,11 @@ export const RequestDecision: MessageFns<RequestDecision> = {
                 ? globalThis.String(object.nativeCallId)
                 : isSet(object.native_call_id)
                   ? globalThis.String(object.native_call_id)
+                  : undefined,
+            subscriptionGeneration: isSet(object.subscriptionGeneration)
+                ? BigInt(globalThis.String(object.subscriptionGeneration))
+                : isSet(object.subscription_generation)
+                  ? BigInt(globalThis.String(object.subscription_generation))
                   : undefined
         };
     },
@@ -2739,6 +2769,24 @@ export const RequestDecision: MessageFns<RequestDecision> = {
         }
         if (message.nativeCallId !== undefined) {
             obj.nativeCallId = message.nativeCallId;
+        }
+        if (message.subscriptionGeneration !== undefined) {
+            obj.subscriptionGeneration = message.subscriptionGeneration.toString();
+        }
+        return obj;
+    }
+};
+
+export const SubscriptionReset: MessageFns<SubscriptionReset> = {
+    fromJSON(value: unknown): SubscriptionReset {
+        const object = isObject(value) ? value : {};
+        return { generation: isSet(object.generation) ? BigInt(globalThis.String(object.generation)) : 0n };
+    },
+
+    toJSON(message: SubscriptionReset): unknown {
+        const obj: Record<string, unknown> = {};
+        if (message.generation !== 0n) {
+            obj.generation = message.generation.toString();
         }
         return obj;
     }

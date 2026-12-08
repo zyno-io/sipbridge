@@ -69,7 +69,7 @@ func residentSendDecision(t *testing.T, ctx context.Context, conn *websocket.Con
 	}
 }
 
-func residentSecondController(t *testing.T, e *ResidentMemory, ctx context.Context) (*control.Peer, *websocket.Conn, string) {
+func residentSecondController(t *testing.T, e *ResidentMemory, ctx context.Context, additionalCapabilities ...string) (*control.Peer, *websocket.Conn, string) {
 	t.Helper()
 	server := httptest.NewServer(e.control)
 	t.Cleanup(server.Close)
@@ -80,7 +80,7 @@ func residentSecondController(t *testing.T, e *ResidentMemory, ctx context.Conte
 	t.Cleanup(func() { _ = connection.CloseNow() })
 	app := &pb.ProcessRef{InstanceId: "selected-controller", Epoch: "two"}
 	caps := []string{Capability, control.StateCapability, control.NativeCompletionCapability, control.CommandAdmissionCapability, control.CommandBudgetCapability, control.DialogContinuityCapability, control.RequestDecisionCapability}
-	writeControllerEnvelope(t, ctx, connection, &pb.Envelope{CorrelationId: "hello-two", Payload: &pb.Envelope_Hello{Hello: &pb.SessionHello{Controller: app, ConnectionAttempt: 1, Major: 1, Bounds: &pb.Bounds{MaxEnvelopeBytes: control.MaxEnvelope}, Capabilities: caps}}})
+	writeControllerEnvelope(t, ctx, connection, &pb.Envelope{CorrelationId: "hello-two", Payload: &pb.Envelope_Hello{Hello: &pb.SessionHello{Controller: app, ConnectionAttempt: 1, Major: 1, Bounds: &pb.Bounds{MaxEnvelopeBytes: control.MaxEnvelope}, Capabilities: append(caps, additionalCapabilities...)}}})
 	ack := readControllerEnvelope(t, ctx, connection).GetHelloAck()
 	if ack == nil || ack.ApplicationLease == nil {
 		t.Fatal("second controller did not authenticate")

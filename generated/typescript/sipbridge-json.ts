@@ -188,6 +188,12 @@ export const SIPBRIDGE_JSON_MESSAGES: Record<string, JsonMessage> = {
                 message: '.sipbridge.control.v1.RequestDecision',
                 oneof: 'payload',
                 alias: 'request_decision'
+            },
+            subscriptionReset: {
+                kind: 'message',
+                message: '.sipbridge.control.v1.SubscriptionReset',
+                oneof: 'payload',
+                alias: 'subscription_reset'
             }
         },
         oneofs: ['payload']
@@ -945,6 +951,18 @@ export const SIPBRIDGE_JSON_MESSAGES: Record<string, JsonMessage> = {
             nativeCallId: {
                 kind: 'string',
                 alias: 'native_call_id'
+            },
+            subscriptionGeneration: {
+                kind: 'uint64',
+                alias: 'subscription_generation'
+            }
+        },
+        oneofs: []
+    },
+    '.sipbridge.control.v1.SubscriptionReset': {
+        fields: {
+            generation: {
+                kind: 'uint64'
             }
         },
         oneofs: []

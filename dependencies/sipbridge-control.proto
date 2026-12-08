@@ -45,6 +45,7 @@ message Envelope {
     ControllerContexts controller_contexts = 46;
     ControllerContextsResult controller_contexts_result = 47;
     RequestDecision request_decision = 48;
+    SubscriptionReset subscription_reset = 49;
   }
 }
 
@@ -212,7 +213,10 @@ message RequestDecision {
   uint32 status = 9; repeated Header headers = 10; bytes body = 11;
   DialogRequest notify = 12;
   optional string native_call_id = 13;
+  optional uint64 subscription_generation = 14;
 }
+// Retire this SIPbridge's local subscriptions from earlier presence generations.
+message SubscriptionReset { uint64 generation = 1; }
 // Trusted directory admission anchor for a business-selected response. Native
 // completion writes remain independently authorized by the SIP state owner.
 message ResponseAuthority { string directory_epoch = 1; string completion_scope = 2; }

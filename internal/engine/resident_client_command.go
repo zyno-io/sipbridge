@@ -437,6 +437,9 @@ func (e *ResidentMemory) commandResidentExistingClient(ctx context.Context, peer
 	var tx *residentTransaction
 	var effects []portable.Effect
 	if c.subscription != nil {
+		if c.subscriptionGeneration < e.subscriptionGeneration.Load() {
+			return refuse(errors.New("subscription presence generation changed"))
+		}
 		if policy != nil && policy.SelectedFlow != nil && !proto.Equal(policy.SelectedFlow, c.flow) {
 			return refuse(errors.New("subscription connection changed"))
 		}

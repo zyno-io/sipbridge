@@ -123,6 +123,7 @@ publishing a usable peer.
 | --- | --- |
 | `sip.local-challenge.v1` | Native initial digest challenges when configured on the listener. |
 | `sip.reinvite-ack.v1` | Deliver accepted peer re-INVITE ACKs as `ACKNOWLEDGED` with the full ACK message and `inviteCseq` correlation value (which may be zero). |
+| `sip.subscription-reset.v1` | Fence and retire local phone subscriptions from earlier presence store generations. |
 
 A changed business directory epoch requires re-establishing work under current
 authority. Native completion and state retirement use the retained SIP-state
@@ -889,6 +890,32 @@ old object or be ended by an old timer. A 481 NOTIFY response removes only its
 matching subscription. Unsupported event packages/routes fail explicitly.
 Rejecting a SUBSCRIBE refresh does not roll back an independently accepted
 registration-flow replacement.
+
+#### Presence store reset
+
+The optional `sip.subscription-reset.v1` capability lets the controller reset
+the presence store independently of SIP calls and registrations. Each successful
+SUBSCRIBE decision carries its presence generation (zero when omitted). A
+subscription keeps the generation of its initial admission. A refresh must use
+the same generation and cannot move the dialog to a replacement presence store.
+
+After the replacement store can accept new subscriptions, an authenticated
+controller sends `subscriptionReset` with its positive, monotonically increasing
+generation to each serving SIPbridge. The receiver fences older admissions and
+sweeps its local subscriptions below that generation. It commits a final,
+bodyless `NOTIFY` with `terminated;reason=deactivated` through the existing
+native send path on each surviving flow. The original event identity, SIP dialog
+and next local CSeq are preserved. A closed flow retires only its subscription.
+Pending earlier native sends retain their existing delivery rules.
+
+`COMPLETED` means the local sweep scheduled all its terminal work or found the
+old subscriptions already closing or gone. It does not acknowledge phone
+receipt. `ACCEPTED` means the fence is installed and another sweep is needed.
+Retrying the same generation continues incomplete work without another
+final NOTIFY for a dialog already closing. Lower generations cannot roll back
+the fence. The fence and subscription records are local to the same process
+epoch. The command does not consult rqlite, touch calls or registrations, or
+close a shared SIP connection.
 
 ## 8. Delivery result is a socket-write outcome
 

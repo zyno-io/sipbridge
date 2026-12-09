@@ -23,6 +23,21 @@ const (
 // DrainOptions bounds withdrawal, transaction drain and completion reporting.
 type DrainOptions struct{ WithdrawalGrace, Timeout time.Duration }
 
+// DrainStatus describes locally observed blockers. A flow can be counted in
+// multiple categories. Counts that require the flow lock exclude locked flows.
+type DrainStatus struct {
+	Phase             string `json:"phase"`
+	HeldFlows         int    `json:"held_flows"`
+	PendingResponses  int    `json:"pending_responses"`
+	PendingInviteACKs int    `json:"pending_invite_acks"`
+	ActiveRoutes      int    `json:"active_routes"`
+	ActiveWrites      int64  `json:"active_writes"`
+	UncertainFlows    int    `json:"uncertain_flows"`
+	LockedFlows       int    `json:"locked_flows"`
+	UDPPeers          int    `json:"udp_peers"`
+	CompletionReports int64  `json:"completion_reports"`
+}
+
 func (o DrainOptions) Validate() error {
 	if o.WithdrawalGrace < 0 || o.WithdrawalGrace > 60*time.Second || o.Timeout <= o.WithdrawalGrace || o.Timeout > 2*time.Minute {
 		return errors.New("SIP drain requires withdrawal grace 0..60s and timeout greater than grace and at most 2m")
@@ -33,6 +48,11 @@ func (o DrainOptions) Validate() error {
 type drainHintKey struct {
 	Identity [32]byte
 	Outbound bool
+}
+
+type drainHint struct {
+	until time.Time
+	ack   bool
 }
 
 // Called only on an already validated pinned-parser value. These hashes are
@@ -102,8 +122,8 @@ func (i *Ingress) removeDrainHintLocked(flow *physicalFlow, key drainHintKey) {
 }
 
 func (i *Ingress) pruneDrainHintsLocked(flow *physicalFlow, now time.Time) {
-	for key, until := range flow.drainHints {
-		if !now.Before(until) {
+	for key, hint := range flow.drainHints {
+		if !now.Before(hint.until) {
 			// Evict bounded advisory metadata, never infer peer completion
 			// from its age. An unresolved old hint makes drain conservative.
 			flow.drainUnknown = true
@@ -112,7 +132,7 @@ func (i *Ingress) pruneDrainHintsLocked(flow *physicalFlow, now time.Time) {
 	}
 }
 
-func (i *Ingress) addDrainHintLocked(flow *physicalFlow, key drainHintKey, now time.Time) {
+func (i *Ingress) addDrainHintLocked(flow *physicalFlow, key drainHintKey, now time.Time, ack bool) {
 	if _, exists := flow.drainHints[key]; exists {
 		return
 	}
@@ -126,9 +146,9 @@ func (i *Ingress) addDrainHintLocked(flow *physicalFlow, key drainHintKey, now t
 		return
 	}
 	if flow.drainHints == nil {
-		flow.drainHints = make(map[drainHintKey]time.Time)
+		flow.drainHints = make(map[drainHintKey]drainHint)
 	}
-	flow.drainHints[key] = now.Add(drainHintLifetime)
+	flow.drainHints[key] = drainHint{until: now.Add(drainHintLifetime), ack: ack}
 }
 
 func (i *Ingress) observeDrainLocked(flow *physicalFlow, message state.LocalDrainObservation, outbound bool, now time.Time) {
@@ -144,12 +164,12 @@ func (i *Ingress) observeDrainLocked(flow *physicalFlow, message state.LocalDrai
 		if message.Ack {
 			i.removeDrainHintLocked(flow, drainHintKey{message.ACK, outbound})
 		} else {
-			i.addDrainHintLocked(flow, drainHintKey{message.Transaction, outbound}, now)
+			i.addDrainHintLocked(flow, drainHintKey{message.Transaction, outbound}, now, false)
 		}
 	} else if message.Status >= 200 {
 		i.removeDrainHintLocked(flow, drainHintKey{message.Transaction, !outbound})
 		if message.Invite {
-			i.addDrainHintLocked(flow, drainHintKey{message.ACK, !outbound}, now)
+			i.addDrainHintLocked(flow, drainHintKey{message.ACK, !outbound}, now, true)
 		}
 	}
 }
@@ -172,7 +192,7 @@ func (i *Ingress) beginDrainRoute(flow *physicalFlow, message state.LocalDrainOb
 	// Native response handling may synchronously dispatch its ACK before route
 	// returns. Publish the advisory obligation first so that write clears it.
 	if !message.Request && message.Invite && message.Status >= 200 && flow.conn != nil {
-		i.addDrainHintLocked(flow, drainHintKey{message.ACK, true}, time.Now())
+		i.addDrainHintLocked(flow, drainHintKey{message.ACK, true}, time.Now(), true)
 	}
 	return true
 }
@@ -234,7 +254,7 @@ func (i *Ingress) Draining() bool { return i.draining.Load() }
 
 // Drain is invoked once after readiness withdrawal, before runtime cancellation.
 // Serve normally during withdrawal, then keep only unfinished SIP work open.
-func (i *Ingress) Drain(ctx context.Context, options DrainOptions) error {
+func (i *Ingress) Drain(ctx context.Context, options DrainOptions, observe func(DrainStatus)) error {
 	if err := options.Validate(); err != nil {
 		return err
 	}
@@ -245,6 +265,9 @@ func (i *Ingress) Drain(ctx context.Context, options DrainOptions) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-withdrawal.C:
+	}
+	if observe != nil {
+		observe(DrainStatus{Phase: "starting_flow_drain"})
 	}
 	i.mu.Lock()
 	if i.draining.Swap(true) {
@@ -259,9 +282,10 @@ func (i *Ingress) Drain(ctx context.Context, options DrainOptions) error {
 	for _, listener := range listeners {
 		_ = listener.Close()
 	}
+	var forced bool
 	for {
 		now := time.Now()
-		forced := !now.Before(hard) || ctx.Err() != nil
+		forced = !now.Before(hard) || ctx.Err() != nil
 		i.mu.Lock()
 		flows := make([]*physicalFlow, 0, len(i.flows))
 		for _, flow := range i.flows {
@@ -270,7 +294,7 @@ func (i *Ingress) Drain(ctx context.Context, options DrainOptions) error {
 		udp := i.udp
 		i.mu.Unlock()
 		next := hard
-		busy := false
+		status := DrainStatus{Phase: "flow_drain"}
 		for _, flow := range flows {
 			if flow.closed.Load() {
 				continue
@@ -284,26 +308,46 @@ func (i *Ingress) Drain(ctx context.Context, options DrainOptions) error {
 				}
 				continue
 			}
+			if flow.conn == nil {
+				status.UDPPeers++
+			}
 			if !flow.write.TryLock() {
-				busy = true
+				status.HeldFlows++
+				status.LockedFlows++
+				status.ActiveWrites += flow.drainWrites.Load()
 				continue
 			}
 			i.pruneDrainHintsLocked(flow, now)
-			for _, until := range flow.drainHints {
-				if until.Before(next) {
-					next = until
+			for _, hint := range flow.drainHints {
+				if hint.until.Before(next) {
+					next = hint.until
+				}
+				if hint.ack {
+					status.PendingInviteACKs++
+				} else {
+					status.PendingResponses++
 				}
 			}
-			idle := flow.conn != nil && flow.drainRoutes == 0 && len(flow.drainHints) == 0 && !flow.drainUnknown && flow.drainWrites.Load() == 0
+			writes := flow.drainWrites.Load()
+			idle := flow.conn != nil && flow.drainRoutes == 0 && len(flow.drainHints) == 0 && !flow.drainUnknown && writes == 0
 			if idle {
 				flow.closed.Store(true)
 				closeDrainConnection(flow.conn)
 			} else {
-				busy = true
+				status.HeldFlows++
+				status.ActiveRoutes += flow.drainRoutes
+				status.ActiveWrites += writes
+				if flow.drainUnknown {
+					status.UncertainFlows++
+				}
 			}
 			flow.write.Unlock()
 		}
-		if forced || !busy {
+		if !forced && observe != nil {
+			status.CompletionReports = i.drainReports.Load()
+			observe(status)
+		}
+		if forced || status.HeldFlows == 0 {
 			if udp != nil {
 				_ = udp.Close()
 			}
@@ -321,7 +365,14 @@ func (i *Ingress) Drain(ctx context.Context, options DrainOptions) error {
 	// socket closes. This is bounded even when Redis is unavailable.
 	tail := time.NewTimer(min(2*time.Second, time.Until(hard)))
 	defer tail.Stop()
-	for i.drainReports.Load() > 0 {
+	for {
+		pending := i.drainReports.Load()
+		if !forced && observe != nil {
+			observe(DrainStatus{Phase: "completion_reports", CompletionReports: pending})
+		}
+		if pending == 0 {
+			return ctx.Err()
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -330,5 +381,4 @@ func (i *Ingress) Drain(ctx context.Context, options DrainOptions) error {
 		case <-i.drainWake:
 		}
 	}
-	return ctx.Err()
 }

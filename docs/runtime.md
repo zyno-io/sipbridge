@@ -895,8 +895,23 @@ withdrawal window.
 A stream closes as soon as its last pending transaction or write settles.
 Closing and writing share the exact-flow fence. After the last socket closes,
 completion reporting may use up to two seconds of the remaining shutdown budget.
-The process exits at the hard deadline and the OS closes any remaining sockets.
+At the hard deadline the process stops draining and exits, and the OS closes
+any remaining sockets.
 A missing report retains the existing UNKNOWN semantics.
+
+`sipbridge-drain-waiting` reports the first observed blocker after withdrawal
+grace. `sipbridge-drain-finished` reports completion, failure or the hard
+deadline. The records include elapsed time and aggregate counts from the
+drain's last scan, with the snapshot age in the final record. Counts cover held
+flows, pending response and INVITE ACK hints, active routes and writes, uncertain
+flows, contended flow locks, retained UDP peers, and outstanding completion
+reports. A flow may contribute to several counts. Contended flow locks are
+skipped for counts that require inspection under the lock. The deadline record
+uses the last available snapshot even if a scan or subsequent cleanup stalls.
+The records contain only local aggregate counts, phases and timings. Final
+log delivery is best effort and can delay process exit by at most
+25 milliseconds if the process output is blocked.
+
 Incoming traffic after reconnection still requires
 ordinary shared-state admission and accepted-flow checks. Drain does not recreate
 missing dialogs, transfer sockets, seal controller owners, or remove native

@@ -35,6 +35,13 @@ func main() {
 	}
 }
 func run() (runErr error) {
+	var shutdown *shutdownLog
+	defer func() {
+		if shutdown != nil {
+			shutdown.finish(runErr)
+		}
+	}()
+
 	version := flag.Bool("version", false, "print build version and exit")
 	stateSchema := flag.Bool("state-schema", false, "print private retained storage receipt and exit")
 	private := flag.String("control-listen", ":8443", "private control listener")
@@ -430,11 +437,11 @@ func run() (runErr error) {
 		return err
 	case <-termination.Done():
 		withdrawing.Store(true)
-		// Keep the process deadline even if a socket, completion report or deferred cleanup stalls.
-		time.AfterFunc(drainOptions.Timeout, func() { os.Exit(0) })
+		shutdown = startShutdownLog(drainOptions)
 		stopSignals()
 		_ = json.NewEncoder(os.Stdout).Encode(map[string]string{"event": "sipbridge-draining"})
-		err := ingress.Drain(ctx, drainOptions)
+		err := ingress.Drain(ctx, drainOptions, shutdown.observe)
+		shutdown.beginCleanup()
 		cancel()
 		return err
 	}

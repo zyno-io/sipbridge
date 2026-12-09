@@ -53,7 +53,7 @@ func startDrain(t *testing.T, i *Ingress, timeout time.Duration) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		done <- i.Drain(context.Background(), DrainOptions{WithdrawalGrace: 15 * time.Millisecond, Timeout: timeout})
+		done <- i.Drain(context.Background(), DrainOptions{WithdrawalGrace: 15 * time.Millisecond, Timeout: timeout}, nil)
 	}()
 	until := time.Now().Add(time.Second)
 	for !i.draining.Load() && time.Now().Before(until) {
@@ -241,7 +241,71 @@ func TestIngressDrainReportsShareHardDeadline(t *testing.T) {
 	i, _, _ := drainFixture(t)
 	i.drainReports.Add(1)
 	// The outstanding report never settles. It must not add a two-second tail.
-	requireDrainDone(t, startDrain(t, i, 50*time.Millisecond))
+	var last DrainStatus
+	started := time.Now()
+	err := i.Drain(context.Background(), DrainOptions{Timeout: 50 * time.Millisecond}, func(status DrainStatus) {
+		last = status
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(started) >= time.Second {
+		t.Fatal("completion report exceeded the hard drain deadline")
+	}
+	if last.Phase != "completion_reports" || last.CompletionReports != 1 || last.HeldFlows != 0 {
+		t.Fatalf("last drain snapshot = %+v", last)
+	}
+}
+
+func TestIngressDrainReportsBlockersWithoutWaitingForFlowLock(t *testing.T) {
+	i, flow, _ := drainFixture(t)
+	now := time.Now()
+	notify := drainMessageObservation(drainRequest(t, "NOTIFY", 1, "subscription"))
+	invite := drainRequest(t, "INVITE", 2, "")
+	final := drainMessageObservation(drainResponse(t, invite, 200, "dialog"))
+	flow.write.Lock()
+	i.observeDrainLocked(flow, notify, true, now)
+	i.observeDrainLocked(flow, final, true, now)
+	flow.drainRoutes = 1
+	flow.drainWrites.Store(2)
+	flow.drainUnknown = true
+	flow.write.Unlock()
+
+	local, remote := net.Pipe()
+	defer local.Close()
+	defer remote.Close()
+	locked, err := i.addStream(local, "192.0.2.2", 5061, "tls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked.write.Lock()
+	defer locked.write.Unlock()
+	locked.drainWrites.Store(1)
+
+	udp, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer udp.Close()
+	i.udp = udp
+	if _, err := i.packetFlow(&net.UDPAddr{IP: net.IPv4(192, 0, 2, 3), Port: 5060}); err != nil {
+		t.Fatal(err)
+	}
+
+	var last DrainStatus
+	err = i.Drain(context.Background(), DrainOptions{Timeout: 50 * time.Millisecond}, func(status DrainStatus) {
+		last = status
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := DrainStatus{
+		Phase: "flow_drain", HeldFlows: 3, PendingResponses: 1, PendingInviteACKs: 1,
+		ActiveRoutes: 1, ActiveWrites: 3, UncertainFlows: 1, LockedFlows: 1, UDPPeers: 1,
+	}
+	if last != want {
+		t.Fatalf("last drain snapshot = %+v, want %+v", last, want)
+	}
 }
 
 type drainWriteConn struct {

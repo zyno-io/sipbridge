@@ -42,7 +42,7 @@ type physicalFlow struct {
 	poisoned      bool
 	closed        atomic.Bool
 	capture       *capture.Exporter
-	drainHints    map[drainHintKey]time.Time
+	drainHints    map[drainHintKey]drainHint
 	drainRoutes   int
 	drainWrites   atomic.Int64
 	drainUnknown  bool

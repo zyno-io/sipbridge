@@ -921,6 +921,10 @@ Pending earlier native sends retain their existing delivery rules.
 `COMPLETED` means the local sweep scheduled all its terminal work or found the
 old subscriptions already closing or gone. It does not acknowledge phone
 receipt. `ACCEPTED` means the fence is installed and another sweep is needed.
+SIPbridge schedules up to eight terminal NOTIFYs per process per batch and
+waits at least 500 milliseconds between batches. This limit is shared across
+controller sessions and generations. During the interval a reset can join the
+active generation and returns `ACCEPTED` if its sweep still needs to run.
 Retrying the same generation continues incomplete work without another
 final NOTIFY for a dialog already closing. Lower generations cannot roll back
 the fence. The fence and subscription records are local to the same process

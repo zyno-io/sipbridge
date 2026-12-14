@@ -10,6 +10,11 @@ import (
 	pb "sipbridge/internal/controlpb"
 )
 
+const (
+	subscriptionResetBatchSize     = 8
+	subscriptionResetBatchInterval = 500 * time.Millisecond
+)
+
 func (e *ResidentMemory) SubscriptionGeneration() uint64 {
 	return e.subscriptionGeneration.Load()
 }
@@ -38,6 +43,9 @@ func (e *ResidentMemory) resetSubscriptions(ctx context.Context, peer *control.P
 	// A decision that passed the old fence already holds a lock on a context
 	// in this snapshot. The sweep takes the same lock before testing its generation.
 	e.subscriptionGeneration.Store(generation)
+	if time.Now().Before(e.subscriptionResetNextBatch) {
+		return &pb.OperationResult{Certainty: pb.OperationResult_ACCEPTED}
+	}
 	e.mu.Lock()
 	contexts := make([]*residentContext, 0, len(e.contexts))
 	for _, c := range e.contexts {
@@ -45,11 +53,10 @@ func (e *ResidentMemory) resetSubscriptions(ctx context.Context, peer *control.P
 	}
 	e.mu.Unlock()
 
-	const batchSize = 64
-	writes := make([]*pb.FlowWrite, 0, batchSize)
+	writes := make([]*pb.FlowWrite, 0, subscriptionResetBatchSize)
 	incomplete := false
 	for _, c := range contexts {
-		if ctx.Err() != nil || len(writes) >= batchSize {
+		if ctx.Err() != nil || len(writes) >= subscriptionResetBatchSize {
 			incomplete = true
 			break
 		}
@@ -62,6 +69,9 @@ func (e *ResidentMemory) resetSubscriptions(ctx context.Context, peer *control.P
 		writes = append(writes, write...)
 	}
 	e.dispatchResidentTimerOutputs(writes)
+	if len(writes) != 0 {
+		e.subscriptionResetNextBatch = time.Now().Add(subscriptionResetBatchInterval)
+	}
 	if incomplete {
 		return &pb.OperationResult{Certainty: pb.OperationResult_ACCEPTED}
 	}

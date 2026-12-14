@@ -30,9 +30,10 @@ type ResidentMemory struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 
-	subscriptionGeneration atomic.Uint64
-	subscriptionResetMu    sync.Mutex
-	subscriptionResetDone  uint64
+	subscriptionGeneration     atomic.Uint64
+	subscriptionResetMu        sync.Mutex
+	subscriptionResetDone      uint64
+	subscriptionResetNextBatch time.Time
 
 	mu                  sync.Mutex
 	closed              bool

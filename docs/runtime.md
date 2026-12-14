@@ -868,6 +868,14 @@ a later final NOTIFY usable. Zero expiry/timeout fences active NOTIFY before one
 accepted unsubscribe/expiry retains five seconds for terminal delivery without renewing
 the lease. Final completion/failure and NOTIFY 481 remove only that subscription.
 
+A controller-issued NOTIFY in the Redis serving profile's resident phone
+domain reserves the smaller of 100 ms and one eighth of its existing control
+budget for returning the result. If no native final is available by the
+work deadline, SIPbridge reports UNKNOWN within the original budget. The
+committed SIP transaction keeps its native timers and can still record a
+late final. The control wait does not establish whether the phone received
+the request or whether its subscription has ended.
+
 ## Bounded SIP connection drain
 
 SIGTERM and interrupt make `/sip-readyz` return 503 immediately. SIP ingress and

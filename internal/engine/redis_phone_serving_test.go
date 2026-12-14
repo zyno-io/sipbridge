@@ -398,6 +398,54 @@ func TestRedisServingPhoneCannotAdoptLiveProcessor(t *testing.T) {
 	}
 }
 
+func TestRedisServingPhoneNotifyReturnsUnknownBeforeControlDeadline(t *testing.T) {
+	f := newPhoneServingFixture(t)
+	app := &pb.ProcessRef{InstanceId: "controller", Epoch: uuid.NewString()}
+	peer, ws, session := f.controller(t, app, 1)
+	ref, _ := f.subscribe(t, peer, ws, session)
+	const budget = 900 * time.Millisecond
+	wait, cancel := context.WithTimeout(f.ctx, budget)
+	defer cancel()
+	command := &pb.Command{
+		Context: ref, Sequence: 2,
+		Admission: &pb.CommandAdmission{DirectoryEpoch: "directory",
+			ExpiresAtMs: uint64(time.Now().Add(2 * time.Second).UnixMilli()), SelectedFlow: f.flow("tls")},
+		Action: &pb.Command_DialogRequest{DialogRequest: &pb.DialogRequest{
+			Method: "NOTIFY", Headers: []*pb.Header{{Name: "Content-Type", Value: "application/simple-message-summary"}},
+			Body: []byte("Messages-Waiting: no\r\n"),
+		}},
+	}
+	writeControllerEnvelope(t, wait, ws, &pb.Envelope{SessionId: session, CorrelationId: "silent-notify",
+		RemainingBudgetMs: uint32(budget.Milliseconds()), Payload: &pb.Envelope_Command{Command: command}})
+	var write phoneTestWrite
+	select {
+	case write = <-f.writes:
+		if !bytes.HasPrefix(write.wire, []byte("NOTIFY ")) {
+			t.Fatalf("expected a NOTIFY write, got %q", write.wire)
+		}
+	case <-wait.Done():
+		t.Fatal("NOTIFY was not dispatched")
+	}
+	reply := readControllerEnvelope(t, wait, ws)
+	result := reply.GetResult()
+	if reply.CorrelationId != "silent-notify" || result.GetCertainty() != pb.OperationResult_UNKNOWN ||
+		result.GetError() != "command outcome unavailable before deadline" || result.GetResponse() != nil {
+		t.Fatalf("expected an explicit unknown outcome before the control deadline, got %v", reply)
+	}
+
+	final, err := portable.ResponseFor(portable.RestoreMessage(write.wire, "tls", "", ""), 200, "OK", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if handled, err := f.e.TryNativeCompletion(f.ctx, f.flow("tls"), &pb.SipMessage{Wire: final.WireBytes()}); err != nil || !handled {
+		t.Fatal("late SIP final did not reach the original native transaction", handled, err)
+	}
+	result, err = f.e.phone.inspectResident(f.ctx, app, ref)
+	if err != nil || result.GetCertainty() != pb.OperationResult_COMPLETED || result.GetResponse().GetStatus() != 200 {
+		t.Fatal("late SIP final did not settle the retained command", result, err)
+	}
+}
+
 func TestRedisServingPhoneRequiredNotifyUncertainty(t *testing.T) {
 	f := newPhoneServingFixture(t)
 	f.outcome.Store(int32(pb.DeliveryResult_UNKNOWN))

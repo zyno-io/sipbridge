@@ -240,6 +240,11 @@ sequence, operation and fingerprint; a fresh term cannot recover an old decision
 Phone subscription credit, required NOTIFY and retirement belong exclusively to
 the resident owner and are not Redis obligations.
 
+A shared Redis timer dispatch with an unknown outcome logs its opaque context,
+incarnation, revision and timer member. UNKNOWN by itself means
+the timer outcome could not be established. The selected duty remains subject
+to the normal revision and lease fences.
+
 The namespace capacity hash tracks context count and logical retained bytes atomically with every context, timer and physical-output mutation. Logical bytes include each context hash key and exact hash field/value bytes, completion reservations, each nonempty per-context deadline-key string, each deadline member and eight-byte score, each per-worker timer or ready member and eight-byte score, and each binary selector field/value. Each context's index-byte scalar is itself counted as a hash field. Shared per-worker key names, Redis allocator overhead and separately bounded worker/application control-plane metadata are excluded; measure actual Redis memory separately. A terminal native caller may retire an exactly fenced context only after its records, outputs, deadlines, indexed projections and reservations have all been discharged. No context scan or automatic reset repairs accounting.
 
 New work counts against the limits of the instance that accepts it, even if

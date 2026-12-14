@@ -240,8 +240,8 @@ sequence, operation and fingerprint; a fresh term cannot recover an old decision
 Phone subscription credit, required NOTIFY and retirement belong exclusively to
 the resident owner and are not Redis obligations.
 
-A failed shared Redis timer dispatch logs its opaque context, incarnation,
-revision and timer member with the error category. UNKNOWN by itself means
+A shared Redis timer dispatch with an unknown outcome logs its opaque context,
+incarnation, revision and timer member. UNKNOWN by itself means
 the timer outcome could not be established. The selected duty remains subject
 to the normal revision and lease fences.
 

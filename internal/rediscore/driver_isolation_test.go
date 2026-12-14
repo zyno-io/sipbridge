@@ -223,6 +223,45 @@ func TestDriverReleasesHealthyExpiredOwnerBesideParkedContext(t *testing.T) {
 	}
 }
 
+func TestDriverReportsUnknownTimerWithExactDuty(t *testing.T) {
+	events := make(chan DriverDiagnostic, 1)
+	f := startIsolationDriver(t, DriverConfig{
+		Due:          func(context.Context, *Store, *DueContext) error { return ErrUnknown },
+		ReadyOutput:  func(context.Context, *Store, ReadyOutput) error { return nil },
+		OwnerExpired: func(context.Context, *Store, ExpiredApplicationContext) error { return nil },
+		OnDiagnostic: func(event DriverDiagnostic) {
+			if event.Stage == "item-due" {
+				select {
+				case events <- event:
+				default:
+				}
+			}
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	id := Identity{Context: "call", Incarnation: "incarnation"}
+	assignment := TimerAssignment{Worker: "worker", Epoch: "epoch", Term: "epoch"}
+	_, err := f.store.Commit(ctx, Publication{Identity: id, Create: true, Deadline: time.Now().Add(time.Second),
+		Timers: &TimerMutation{Target: assignment, Changes: []TimerChange{{Member: "duty", Due: time.Now()}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case event := <-events:
+		want := DriverDiagnostic{Stage: "item-due", Category: "unknown", Context: id.Context, Incarnation: id.Incarnation,
+			Revision: "1", Work: "timer", Member: "duty"}
+		if event != want {
+			t.Fatalf("diagnostic = %+v, want %+v", event, want)
+		}
+	case <-ctx.Done():
+		t.Fatal("missing unknown timer diagnostic")
+	}
+	if _, err := f.client.ZScore(ctx, f.store.contextDeadlineKey(id.Context), "duty").Result(); err != nil {
+		t.Fatal("unknown outcome discarded the timer", err)
+	}
+}
+
 func TestDriverAbandonsParkedContextAndReleasesItsIndexes(t *testing.T) {
 	ctx := context.Background()
 	bad := Identity{Context: "parked", Incarnation: "bad-inc", Owner: "app", Term: "term"}

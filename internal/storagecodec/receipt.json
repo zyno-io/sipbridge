@@ -214,7 +214,7 @@
     "internal/rediscore/authority.go": "6cdf36946b6830ef00192eb8c94861609d9377568c9c9fad88b54b38502b95e0",
     "internal/rediscore/connection.go": "030951b05838201a5d870d09222f7bd358afb308d98d7dc29bae28d854f50715",
     "internal/rediscore/coordinator.go": "bf89c1dd6b120b06deffd429ac2088b70b253452990bbd191e3d26eaaacae7b8",
-    "internal/rediscore/driver.go": "4f48f888a3bc441a12ef60709d9c414804860eaad07a0defee47673e6d3d3faf",
+    "internal/rediscore/driver.go": "aa964cddcdf2524be1d709eb9d25dcb9d72c7178a3dd9c75e2eaa5f75b01cc1f",
     "internal/rediscore/due.go": "fd3faac64772f76a370c59c40f4317c020f10673d61ebbc1ffe3521a65fb0198",
     "internal/rediscore/generation.go": "4753cf8f5249c599fc797360e4d3d4efde2a1c3d06d5bb7c42644b7af9401eb9",
     "internal/rediscore/generation_scripts.go": "32be751b08a8603051190d4d4d8b4bb39da78f8b4a42b45040ccb808c2f16373",

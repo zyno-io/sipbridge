@@ -32,7 +32,7 @@ func nativePrepareInitialInviteResponse(transaction portable.Transaction, respon
 	if err != nil {
 		return result, err
 	}
-	message, err := portable.BuildResponseWithHeaders(transaction.Origin, int(response.Status), reason(response.Status), response.Body, localTag, contact, stateHeaders(response.Headers))
+	message, err := buildLocalSIPResponse(transaction.Origin, int(response.Status), reason(response.Status), response.Body, localTag, contact, stateHeaders(response.Headers))
 	if err != nil {
 		return result, err
 	}

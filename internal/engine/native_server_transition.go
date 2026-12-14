@@ -1,14 +1,41 @@
 package engine
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"net"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/emiago/sipgo/sip"
 	"github.com/emiago/sipgo/sip/portable"
 	pb "sipbridge/internal/controlpb"
 )
+
+const retryAfterHeader = "Retry-After"
+
+func retryAfterForRequest(callID, branch string, sequence uint32) string {
+	// The same request must keep its delay on stateless retransmission.
+	identity := callID + "\x00" + branch + "\x00" + strconv.FormatUint(uint64(sequence), 10)
+	hash := sha256.Sum256([]byte(identity))
+	return strconv.Itoa(1 + int(binary.BigEndian.Uint32(hash[:4])%5))
+}
+
+func buildLocalSIPResponse(origin portable.Message, status int, reason string, body []byte, localTag, contact string, headers []portable.Header) (portable.Message, error) {
+	if status == sip.StatusServiceUnavailable && !slices.ContainsFunc(headers, func(header portable.Header) bool {
+		return strings.EqualFold(header.Name, retryAfterHeader)
+	}) {
+		facts, err := origin.Facts()
+		if err != nil {
+			return portable.Message{}, err
+		}
+		delay := retryAfterForRequest(facts.CallID, facts.ViaBranch, facts.CSeq)
+		headers = slices.Concat(headers, []portable.Header{{Name: retryAfterHeader, Value: delay}})
+	}
+	return portable.BuildResponseWithHeaders(origin, status, reason, body, localTag, contact, headers)
+}
 
 // nativeServerStart computes the initial server transaction and its candidate
 // effects. The caller validates authority and publishes the result atomically.
@@ -73,7 +100,7 @@ func nativeServerBuildObservedResponse(transaction portable.Transaction, status 
 }
 
 func nativeServerBuildResponseForFlow(transaction portable.Transaction, status int, reason string, body []byte, localTag, contact string, headers []portable.Header, flow *pb.FlowRef, nowMS int64) (nativeServerResponseCandidate, error) {
-	message, err := portable.BuildResponseWithHeaders(transaction.Origin, status, reason, body, localTag, contact, headers)
+	message, err := buildLocalSIPResponse(transaction.Origin, status, reason, body, localTag, contact, headers)
 	if err != nil {
 		return nativeServerResponseCandidate{}, err
 	}

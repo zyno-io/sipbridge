@@ -251,7 +251,7 @@ func (i *Ingress) requiresLocalChallenge(message *pb.SipMessage) bool {
 func (i *Ingress) challengeLocally(ctx context.Context, flow *physicalFlow, message *pb.SipMessage, parsed sip.Message) {
 	policy := i.challengePolicy()
 	if policy == nil {
-		i.localResponseWithParsedWithin(ctx, flow, message, parsed, 503, "auth-unavailable-", []*pb.Header{{Name: "Retry-After", Value: "1"}})
+		i.localResponseWithParsedWithin(ctx, flow, message, parsed, 503, "auth-unavailable-", nil)
 		return
 	}
 	bucket := time.Now().Unix() / 120 * 120

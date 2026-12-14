@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/emiago/sipgo/sip"
 	"github.com/emiago/sipgo/sip/portable"
 	"google.golang.org/protobuf/proto"
 	pb "sipbridge/internal/controlpb"
@@ -61,6 +62,54 @@ func TestNativeObservedServerResponseSelectsExactlySentWire(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func requireJitteredRetryAfter(t *testing.T, response sip.Message) string {
+	t.Helper()
+	value := header(response, "Retry-After")
+	seconds, err := strconv.Atoi(value)
+	if err != nil || seconds < 1 || seconds > 5 || len(response.GetHeaders("Retry-After")) != 1 {
+		t.Fatalf("want one Retry-After between 1 and 5 seconds, got %q", value)
+	}
+	return value
+}
+
+func TestRetryAfterSpreadsDistinctTransactions(t *testing.T) {
+	intervals := make(map[string]bool)
+	for sequence := uint32(1); sequence <= 64; sequence++ {
+		intervals[retryAfterForRequest("same-call", "same-branch", sequence)] = true
+	}
+	for _, delay := range []string{"1", "2", "3", "4", "5"} {
+		if !intervals[delay] {
+			t.Fatalf("missing interval %s in %v", delay, intervals)
+		}
+	}
+}
+
+func TestNativeServerPreservesExplicitRetryAfter(t *testing.T) {
+	request := stateTestRequest("SUBSCRIBE", 1, "", "explicit-retry")
+	message, err := portable.ParseMessage(request.Wire, "tls", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	transaction, _, err := nativeServerStart(message, "local-tag", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := nativeServerBuildResponse(transaction, 503, "Service Unavailable", nil, "local-tag", "", []portable.Header{
+		{Name: "retry-after", Value: "15"},
+	}, 1001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := sip.ParseMessage(selected.Message.WireBytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := parsed.(*sip.Response).GetHeaders("Retry-After")
+	if len(headers) != 1 || headers[0].Value() != "15" {
+		t.Fatalf("expected only the explicit Retry-After: %s", selected.Message.WireBytes())
 	}
 }
 

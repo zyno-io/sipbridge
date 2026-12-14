@@ -140,7 +140,7 @@ func (e *ResidentMemory) rejectParsed(ctx context.Context, flow *pb.FlowRef, mes
 	if err != nil {
 		return err
 	}
-	response, err := portable.BuildResponseWithHeaders(tx.native.Origin, int(status), reason(status), nil, c.snapshot.LocalTag, contact, nil)
+	response, err := buildLocalSIPResponse(tx.native.Origin, int(status), reason(status), nil, c.snapshot.LocalTag, contact, nil)
 	if err != nil {
 		return err
 	}

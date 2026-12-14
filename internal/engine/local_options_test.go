@@ -383,6 +383,11 @@ func TestLocalOptionsUDPReadinessRequireAndContent(t *testing.T) {
 			if header(response, "Unsupported") != test.unsupported || probes.Load() != 0 {
 				t.Fatal("unsupported requirement was lost or native state was consulted")
 			}
+			if test.status == 503 {
+				requireJitteredRetryAfter(t, response)
+			} else if got := header(response, "Retry-After"); got != "" {
+				t.Fatalf("unexpected OPTIONS Retry-After: %q", got)
+			}
 		})
 	}
 }

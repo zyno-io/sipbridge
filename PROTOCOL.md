@@ -512,6 +512,13 @@ responses are dropped with a diagnostic. ACK is never answered. CANCEL processin
 and authoritative 481 behavior remain native SIP semantics, not generic RPC error
 mapping.
 
+SIPbridge includes a `Retry-After` interval of 1–5 seconds on locally generated
+SIP 503 responses when the selected response does not already supply a retry
+interval. The default uses the request's transaction identity so distinct
+requests spread out and retransmissions receive the same interval. SIPbridge
+includes it before native response selection so replay retains the selected
+wire bytes.
+
 ## 6. Binding acceptance and replacement flow
 
 The controller is the binding authority. sipbridge keeps only the bounded delivery state

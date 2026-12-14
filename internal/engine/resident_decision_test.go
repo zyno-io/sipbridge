@@ -419,6 +419,11 @@ func TestResidentRequestDecisionDeadlineAndNativeCancel(t *testing.T) {
 					if !bytes.Contains(wire, []byte("503 Service Unavailable")) {
 						t.Fatal("unanswered request did not expire natively", string(wire))
 					}
+					response, err := sip.ParseMessage(wire)
+					if err != nil {
+						t.Fatal(err)
+					}
+					requireJitteredRetryAfter(t, response)
 				case <-ctx.Done():
 					t.Fatal("pending request had no actual deadline")
 				}

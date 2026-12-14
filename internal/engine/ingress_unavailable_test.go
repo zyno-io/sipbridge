@@ -297,7 +297,7 @@ func TestUnavailableStateReturnsSIP503OnExistingFlow(t *testing.T) {
 	for _, method := range []string{"REGISTER", "SUBSCRIBE", "INVITE", "BYE"} {
 		t.Run(method, func(t *testing.T) {
 			wire := fmt.Sprintf("%s sip:service@example.test SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:5060;branch=z9hG4bK-unavailable-%s;rport\r\nFrom: <sip:phone@example.test>;tag=phone\r\nTo: <sip:service@example.test>\r\nCall-ID: unavailable-%s\r\nCSeq: 1 %s\r\nMax-Forwards: 70\r\nContent-Length: 0\r\n\r\n", method, method, method, method)
-			tag := ""
+			tag, delay := "", ""
 			for n := 0; n < 2; n++ {
 				if _, err := f.remote.WriteTo([]byte(wire), f.listener.LocalAddr()); err != nil {
 					t.Fatal(err)
@@ -318,9 +318,11 @@ func TestUnavailableStateReturnsSIP503OnExistingFlow(t *testing.T) {
 				if !ok || response.StatusCode != 503 {
 					t.Fatalf("expected 503, got %s", buffer[:count])
 				}
-				if !strings.Contains(response.String(), "Retry-After: 1") {
-					t.Fatal("temporary failure lost retry instruction")
+				retry := requireJitteredRetryAfter(t, response)
+				if n > 0 && retry != delay {
+					t.Fatal("stateless retry changed Retry-After", retry, delay)
 				}
+				delay = retry
 				current, _ := response.To().Params.Get("tag")
 				if current == "" || n > 0 && current != tag {
 					t.Fatal("stateless retry changed To-tag", current, tag)

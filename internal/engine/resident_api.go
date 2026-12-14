@@ -44,11 +44,25 @@ func (e *ResidentMemory) Handle(peer *control.Peer, envelope *pb.Envelope) error
 		defer func() { <-work }()
 		ctx, cancel := context.WithDeadline(e.ctx, deadline)
 		defer cancel()
-		result, err := e.handleResident(ctx, peer, envelope, deadline)
+		workCtx, workDeadline := ctx, deadline
+		phoneNotify := e.phoneDomain && envelope.GetCommand().GetDialogRequest().GetMethod() == "NOTIFY"
+		if phoneNotify {
+			budget := time.Duration(envelope.RemainingBudgetMs) * time.Millisecond
+			workDeadline = deadline.Add(-min(100*time.Millisecond, budget/8))
+			var cancelWork context.CancelFunc
+			workCtx, cancelWork = context.WithDeadline(ctx, workDeadline)
+			defer cancelWork()
+		}
+		result, err := e.handleResident(workCtx, peer, envelope, workDeadline)
 		if err != nil {
 			result = &pb.OperationResult{Certainty: pb.OperationResult_UNKNOWN, Error: err.Error()}
 		}
-		_ = peer.Send(&pb.Envelope{CorrelationId: envelope.CorrelationId, Payload: &pb.Envelope_Result{Result: result}})
+		reply := &pb.Envelope{CorrelationId: envelope.CorrelationId, Payload: &pb.Envelope_Result{Result: result}}
+		if phoneNotify {
+			_ = peer.SendWithin(ctx, reply)
+		} else {
+			_ = peer.Send(reply)
+		}
 	}()
 	return nil
 }

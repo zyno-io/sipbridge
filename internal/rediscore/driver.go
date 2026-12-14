@@ -654,7 +654,13 @@ func (d *Driver) Run(parent context.Context) error {
 		case r := <-results:
 			finish(r)
 			if r.err != nil && !errors.Is(r.err, ErrConflict) && !errors.Is(r.err, ErrAbsent) && !errors.Is(r.err, ErrParked) {
-				d.diagnostic("item-"+r.stage, r.err, false)
+				if r.due != nil {
+					d.report(DriverDiagnostic{Stage: "item-due", Category: d.diagnosticCategory(r.err),
+						Context: r.due.Identity.Context, Incarnation: r.due.Identity.Incarnation,
+						Revision: strconv.FormatUint(r.due.Revision, 10), Work: "timer", Member: r.due.Member})
+				} else {
+					d.diagnostic("item-"+r.stage, r.err, false)
+				}
 			}
 			switch r.stage {
 			case "due":

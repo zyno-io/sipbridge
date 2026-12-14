@@ -47,7 +47,7 @@ func (e *ResidentMemory) failResidentPresentation(c *residentContext, requestID 
 		c.mu.Unlock()
 		return err
 	}
-	message, err := portable.BuildResponseWithHeaders(tx.native.Origin, 503, reason(503), nil, c.snapshot.LocalTag, contact, nil)
+	message, err := buildLocalSIPResponse(tx.native.Origin, 503, reason(503), nil, c.snapshot.LocalTag, contact, nil)
 	if err != nil {
 		c.mu.Unlock()
 		return err

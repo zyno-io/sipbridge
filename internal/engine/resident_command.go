@@ -201,7 +201,7 @@ func (e *ResidentMemory) respondResident(ctx context.Context, peer *control.Peer
 				registerCandidate, err = nativeServerBuildResponse(tx.native, int(response.Status), reason(response.Status), response.Body, c.snapshot.LocalTag, contact, stateHeaders(response.Headers), time.Now().UnixMilli())
 				message, hasRegisterCandidate = registerCandidate.Message, err == nil
 			} else {
-				message, err = portable.BuildResponseWithHeaders(tx.native.Origin, int(response.Status), reason(response.Status), response.Body, c.snapshot.LocalTag, contact, stateHeaders(response.Headers))
+				message, err = buildLocalSIPResponse(tx.native.Origin, int(response.Status), reason(response.Status), response.Body, c.snapshot.LocalTag, contact, stateHeaders(response.Headers))
 			}
 		}
 	}

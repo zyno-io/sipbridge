@@ -137,7 +137,7 @@ func (e *redisNative) rejectInitialNative(parent context.Context, flow *pb.FlowR
 	if err != nil {
 		return err
 	}
-	response, err := portable.BuildResponseWithHeaders(started.Origin, int(status), reason(status), nil, localTag, contact, nil)
+	response, err := buildLocalSIPResponse(started.Origin, int(status), reason(status), nil, localTag, contact, nil)
 	if err != nil {
 		return err
 	}

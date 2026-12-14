@@ -774,14 +774,10 @@ func (i *Ingress) rejectStatelessWithin(ctx context.Context, flow *physicalFlow,
 
 func (i *Ingress) rejectStatelessWithinParsed(ctx context.Context, flow *physicalFlow, message *pb.SipMessage, status int, fallback bool, parsed sip.Message) {
 	prefix := ""
-	var headers []*pb.Header
 	if fallback {
 		prefix = "unavailable-"
-		if status == 503 {
-			headers = append(headers, &pb.Header{Name: "Retry-After", Value: "1"})
-		}
 	}
-	i.localResponseWithParsedWithin(ctx, flow, message, parsed, status, prefix, headers)
+	i.localResponseWithParsedWithin(ctx, flow, message, parsed, status, prefix, nil)
 }
 
 // Callers must establish that this response cannot race an admitted business final.
@@ -832,6 +828,11 @@ func (i *Ingress) localResponseParsedWithin(ctx context.Context, flow *physicalF
 	}
 	for _, header := range headers {
 		response.AppendHeader(sip.NewHeader(header.Name, header.Value))
+	}
+	if status == sip.StatusServiceUnavailable && response.GetHeader(retryAfterHeader) == nil {
+		branch, _ := via.Params.Get("branch")
+		delay := retryAfterForRequest(req.CallID().Value(), branch, req.CSeq().SeqNo)
+		response.AppendHeader(sip.NewHeader(retryAfterHeader, delay))
 	}
 	wire := []byte(response.String())
 	if len(wire) > 65536 {

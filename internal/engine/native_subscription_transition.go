@@ -90,7 +90,7 @@ func nativePrepareSubscription(current *stateSubscription, snapshotBefore *pb.Co
 	if err != nil {
 		return nil, nil, portable.Message{}, err
 	}
-	message, err := portable.BuildResponseWithHeaders(transaction.Origin, int(response.Status), reason(response.Status), response.Body, snapshot.LocalTag, contact, stateHeaders(response.Headers))
+	message, err := buildLocalSIPResponse(transaction.Origin, int(response.Status), reason(response.Status), response.Body, snapshot.LocalTag, contact, stateHeaders(response.Headers))
 	return sub, snapshot, message, err
 }
 

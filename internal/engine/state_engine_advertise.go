@@ -121,5 +121,5 @@ func (r *stateReduction) buildResponse(c *stateContext, origin portable.Message,
 	if err != nil {
 		return portable.Message{}, err
 	}
-	return portable.BuildResponseWithHeaders(origin, status, phrase, body, c.Tag, contact, headers)
+	return buildLocalSIPResponse(origin, status, phrase, body, c.Tag, contact, headers)
 }

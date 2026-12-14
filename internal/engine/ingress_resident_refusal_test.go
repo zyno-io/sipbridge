@@ -185,6 +185,7 @@ func TestResidentParsedRefusalRetainsOriginalFinalOnReplay(t *testing.T) {
 	if err != nil || response.(*sip.Response).StatusCode != 503 {
 		t.Fatalf("unexpected selected refusal: %s (%v)", first, err)
 	}
+	requireJitteredRetryAfter(t, response)
 	ackWire := methodPolicyWire("ACK", "udp", "")
 	ack, err := parseObservedMessage(ackWire)
 	if err != nil {

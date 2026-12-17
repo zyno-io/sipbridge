@@ -262,7 +262,7 @@
     "internal/storagecodec/receipt.go": "dab34b88e2d867248a28dd9b307b656b40546ea0a7057e734e2ec7c5cc8fc1ea",
     "internal/storagecodec/validated_frame.go": "dd859f6c5897301cb765345f0441d54a64835fa11c609ac47b390568b37b1ec4",
     "internal/storagepb/sipbridge-storage.pb.go": "ce34f1d5a1a8d9b756c7883af0e8649a35eaadfa2e4ba52c4d6d373d900a66c9",
-    "proto/sipbridge-control.proto": "b90f96c3639a263c034a4644e511b0cebf0592dd0036646ae2d1e130f9fcb53a",
+    "proto/sipbridge-control.proto": "57b899c80d0cba1f902fe47a6d3bf5d6d66938be5c73fc0c9edab5041902642a",
     "proto/sipbridge-native-records.proto": "437ecf8d671224aa0a9717ab15fb895a791c914f15beb007ee488c1179b738bb",
     "proto/sipbridge-storage.fields.json": "f1c5f0080944b8ff9d3dc844cf8895808af630fb7178b9d030995f8b11a8ee7a",
     "proto/sipbridge-storage.proto": "9e1c2e5b7bd62f37b62d2f135c6bb8e6c04d9109844d67c2f4674bd7ebc26d64",

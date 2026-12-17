@@ -194,6 +194,18 @@ export const SIPBRIDGE_JSON_MESSAGES: Record<string, JsonMessage> = {
                 message: '.sipbridge.control.v1.SubscriptionReset',
                 oneof: 'payload',
                 alias: 'subscription_reset'
+            },
+            blfNotifyReady: {
+                kind: 'message',
+                message: '.sipbridge.control.v1.BlfNotifyReady',
+                oneof: 'payload',
+                alias: 'blf_notify_ready'
+            },
+            blfNotifyGrant: {
+                kind: 'message',
+                message: '.sipbridge.control.v1.BlfNotifyGrant',
+                oneof: 'payload',
+                alias: 'blf_notify_grant'
             }
         },
         oneofs: ['payload']
@@ -1164,6 +1176,31 @@ export const SIPBRIDGE_JSON_MESSAGES: Record<string, JsonMessage> = {
             notify: {
                 kind: 'message',
                 message: '.sipbridge.control.v1.DialogRequest'
+            }
+        },
+        oneofs: []
+    },
+    '.sipbridge.control.v1.BlfNotifyReady': {
+        fields: {
+            context: {
+                kind: 'message',
+                message: '.sipbridge.control.v1.ContextRef'
+            },
+            generation: {
+                kind: 'uint64'
+            },
+            subscriptionRevision: {
+                kind: 'uint64',
+                alias: 'subscription_revision'
+            }
+        },
+        oneofs: []
+    },
+    '.sipbridge.control.v1.BlfNotifyGrant': {
+        fields: {
+            admission: {
+                kind: 'message',
+                message: '.sipbridge.control.v1.CommandAdmission'
             }
         },
         oneofs: []

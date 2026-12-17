@@ -408,6 +408,7 @@ func (e *ResidentMemory) Complete(ctx context.Context, write *pb.FlowWrite, resu
 		}
 	}
 	if err == nil {
+		e.kickResidentBlfLocked(c)
 		e.finishResidentOwnerCleanupLocked(c)
 	}
 	c.mu.Unlock()

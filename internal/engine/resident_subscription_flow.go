@@ -58,6 +58,7 @@ func (e *ResidentMemory) FlowClosed(flow *pb.FlowRef) {
 
 // c.mu is held. A missing event budget cannot keep a closed subscription live.
 func (e *ResidentMemory) endResidentSubscriptionFlowLocked(c *residentContext) {
+	e.retireResidentBlfLocked(c)
 	c.snapshot.Ended = true
 	c.subscription.Terminating = true
 	c.subscription.TerminalMS = time.Now().UnixMilli()

@@ -140,6 +140,9 @@ func (e *ResidentMemory) locateResidentParsed(ctx context.Context, wire []byte, 
 }
 
 func (e *ResidentMemory) fireResidentDeadline(item residentDeadline) {
+	if e.fireResidentBlfQueueDeadline(item) {
+		return
+	}
 	if e.fireResidentRefusalDeadline(item) || e.fireResidentDecisionDeadline(item) || e.fireResidentOutputDeadline(item) || e.fireResidentEventDeadline(item) || e.fireResidentSubscriptionDeadline(item) || e.fireResidentTransactionRetirement(item) || e.fireResidentOwnerCleanup(item) {
 		return
 	}

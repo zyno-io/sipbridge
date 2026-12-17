@@ -89,6 +89,8 @@ func envelopeDialogReferences(e *pb.Envelope) []*pb.ContextRef {
 		return []*pb.ContextRef{payload.Inspect.GetContext()}
 	case *pb.Envelope_FlowAdoption:
 		return []*pb.ContextRef{payload.FlowAdoption.GetContext()}
+	case *pb.Envelope_BlfNotifyReady:
+		return []*pb.ContextRef{payload.BlfNotifyReady.GetContext()}
 	case *pb.Envelope_CredentialLookup:
 		return []*pb.ContextRef{payload.CredentialLookup.GetContext()}
 	case *pb.Envelope_ProbeApplication:

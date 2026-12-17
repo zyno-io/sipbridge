@@ -21,6 +21,7 @@ const (
 	residentOutputDeadline
 	residentEventDeadline
 	residentSubscriptionDeadline
+	residentBlfQueueDeadline
 	residentContextRetirementDeadline
 	residentRequestDecisionDeadline
 	residentRefusalCompactDeadline

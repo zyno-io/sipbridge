@@ -105,6 +105,7 @@ type residentContext struct {
 	subscriptionGeneration  uint64
 	blfSubscriptionRevision uint64
 	blf                     residentBlfReceipt
+	pendingBlf              *residentPendingBlf
 }
 
 type residentAdmission struct {

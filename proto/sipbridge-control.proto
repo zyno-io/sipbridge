@@ -46,6 +46,8 @@ message Envelope {
     ControllerContextsResult controller_contexts_result = 47;
     RequestDecision request_decision = 48;
     SubscriptionReset subscription_reset = 49;
+    BlfNotifyReady blf_notify_ready = 50;
+    BlfNotifyGrant blf_notify_grant = 51;
   }
 }
 
@@ -232,6 +234,10 @@ message DialogRequest { string method = 1; bytes body = 2; repeated Header heade
 message BlfCaptureAttribution { string delivery_id = 1; repeated string native_call_ids = 2; }
 // Versioned active subscription NOTIFY. Omit notify to observe one receipt.
 message BlfNotify { uint64 version = 1; uint64 generation = 2; uint64 subscription_revision = 3; DialogRequest notify = 4; }
+// Fresh writer authorization for dispatching the latest queued snapshot.
+message BlfNotifyReady { ContextRef context = 1; uint64 generation = 2; uint64 subscription_revision = 3; }
+// Admission is omitted when the controller cannot authorize the pending send.
+message BlfNotifyGrant { CommandAdmission admission = 1; }
 message BlfNotifyResult {
   enum Disposition { UNSPECIFIED = 0; PENDING = 1; BUSY = 2; SETTLED = 3; SUPERSEDED = 4; GONE = 5; }
   Disposition disposition = 1; uint64 version = 2; uint64 settle_by_ms = 3;

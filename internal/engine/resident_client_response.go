@@ -188,6 +188,7 @@ func (e *ResidentMemory) completeResidentClientParsed(ctx context.Context, flow 
 		e.commitResidentClientGrowth(c, dialogGrowth, &dialog.borrowed)
 	}
 	if c.snapshot.Ended && !oldSnapshot.Ended {
+		e.retireResidentBlfLocked(c)
 		e.scheduleResidentContextRetirementLocked(c)
 	}
 	if dialog != nil {
@@ -198,6 +199,7 @@ func (e *ResidentMemory) completeResidentClientParsed(ctx context.Context, flow 
 	if response.StatusCode >= 200 {
 		settleResidentBlf(c, tx, uint32(response.StatusCode))
 		finishResidentCommandMessageLocked(c, tx.command, pb.OperationResult_COMPLETED, uint32(response.StatusCode), "", tx.native.Origin, message)
+		e.kickResidentBlfLocked(c)
 	}
 	e.retireResidentTransactionLocked(c, tx)
 	c.mu.Unlock()

@@ -95,6 +95,11 @@ func (e *ResidentMemory) residentBlfNotify(peer *control.Peer, cmd *pb.Command, 
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return e.admitResidentBlfLocked(c, peer, cmd, deadline, false)
+}
+
+func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *control.Peer, cmd *pb.Command, deadline time.Time, dispatch bool) (*pb.OperationResult, error) {
+	work := cmd.GetBlfNotify()
 	if !e.residentContextCurrentLocked(c, cmd.Context) || c.subscription == nil ||
 		strings.SplitN(c.subscription.Event, ";", 2)[0] != "dialog" {
 		return nil, errors.New("BLF subscription context required")
@@ -103,7 +108,7 @@ func (e *ResidentMemory) residentBlfNotify(peer *control.Peer, cmd *pb.Command, 
 	policy := cmd.Admission
 	application, term := peer.Application(), peer.ApplicationLease().GetTerm()
 	capability := peer.ApplicationCapability(e.control)
-	if err = capability.Guard(application, term, nil); err != nil {
+	if err := capability.Guard(application, term, nil); err != nil {
 		return commandRefusal(err), nil
 	}
 	if policy == nil || policy.SelectedFlow == nil || !proto.Equal(policy.SelectedFlow, c.flow) ||
@@ -121,7 +126,7 @@ func (e *ResidentMemory) residentBlfNotify(peer *control.Peer, cmd *pb.Command, 
 		snapshot.Application, snapshot.ApplicationLeaseTerm = cloneResidentApplication(application), term
 	}
 	operation := "blf-" + strconv.FormatUint(work.Version, 10)
-	if err = validateNativeCommandPolicy(snapshot, cmd, operation, now, deadline); err != nil {
+	if err := validateNativeCommandPolicy(snapshot, cmd, operation, now, deadline); err != nil {
 		return commandRefusal(err), nil
 	}
 	if c.snapshot.Ended || c.subscription.Terminating || now.UnixMilli() >= c.subscription.ExpiresMS {
@@ -154,7 +159,7 @@ func (e *ResidentMemory) residentBlfNotify(peer *control.Peer, cmd *pb.Command, 
 		return nil, err
 	}
 	fingerprint := sha256.Sum256(wire)
-	if work.Version == c.blf.version {
+	if work.Version == c.blf.version && !dispatch {
 		if c.blf.revision != work.SubscriptionRevision || c.blf.settleByMS == 0 {
 			return blfResult(pb.BlfNotifyResult_SUPERSEDED, work.Version), nil
 		}
@@ -163,15 +168,38 @@ func (e *ResidentMemory) residentBlfNotify(peer *control.Peer, cmd *pb.Command, 
 		}
 		return c.blf.result(), nil
 	}
-	if residentNotifyPending(c) || c.subscription.Pending != "" {
-		return blfResult(pb.BlfNotifyResult_BUSY, work.Version), nil
-	}
 	if c.flow.Transport != "udp" && e.cfg.LiveFlow != nil && !e.cfg.LiveFlow(c.flow) {
 		e.endResidentSubscriptionFlowLocked(c)
 		return blfResult(pb.BlfNotifyResult_GONE, work.Version), nil
 	}
 	if snapshot.Revision >= 1<<53-1 {
 		return commandRefusal(errors.New("subscription observation revision exhausted")), nil
+	}
+	if c.pendingBlf != nil || residentNotifyPending(c) || c.subscription.Pending != "" {
+		if dispatch {
+			return blfResult(pb.BlfNotifyResult_BUSY, work.Version), nil
+		}
+		refusal := capability.Guard(application, term, func(until time.Time) error {
+			if !time.Now().Before(minTime(deadline, until)) || work.Generation < e.subscriptionGeneration.Load() {
+				return errors.New("BLF queue admission changed")
+			}
+			return e.queueResidentBlfLocked(c, work, fingerprint)
+		})
+		if errors.Is(refusal, state.ErrCapacity) {
+			return blfResult(pb.BlfNotifyResult_BUSY, work.Version), nil
+		}
+		if refusal != nil {
+			return commandRefusal(refusal), nil
+		}
+		if !currentOwner {
+			c.snapshot = snapshot
+			c.snapshot.Revision++
+			c.revision++
+			c.ownerLost, c.applicationCapability = false, capability
+			e.indexResidentOwnerLocked(c)
+		}
+		e.kickResidentBlfLocked(c)
+		return c.blf.result(), nil
 	}
 	old := c.snapshot
 	if currentOwner {

@@ -903,12 +903,23 @@ A versioned active dialog-package NOTIFY uses `Command.blf_notify` with
 generic command sequence zero. It carries the exact subscription generation,
 accepted SUBSCRIBE revision, and dialog-info version. Ownership, current
 generation, expiry, and the pinned socket are checked before admission.
-Successful admission commits one native output and returns ACCEPTED without
-waiting for a SIP final. A live previous NOTIFY returns BUSY before consuming
-a SIP CSeq or changing the receipt. Required SUBSCRIBE NOTIFYs carry the
-version in their nested DialogRequest and advance the same native watermark.
+Successful admission accepts the latest full state without waiting for a SIP
+final. If a preceding NOTIFY is in flight, the owner keeps one pending
+snapshot. A newer accepted version replaces the pending snapshot without
+consuming CSeq. The owner keeps one ordinary active NOTIFY transaction. Once that
+transaction settles and the subscription can send, sipbridge asks its
+controller for fresh admission with `blf_notify_ready`. The correlated
+`blf_notify_grant` authorizes only that subscription revision and generation.
+Only then does native output allocate the next SIP CSeq. BUSY means admission
+could not reserve bounded work. Required SUBSCRIBE NOTIFYs carry the version in
+their nested DialogRequest and advance the same native watermark.
 
 The owner retains one active-update receipt and immutable content fingerprint.
+The queued snapshot and its grant request are discarded when the subscription
+is refreshed, expires, ends, loses its flow, or is fenced by a new writer
+generation. A refused or unavailable fresh grant settles the pending receipt
+as a retryable failure. An older response settles its own SIP transaction and
+does not overwrite the newer receipt.
 Exact replay returns that receipt without a new SIP write. An older version is
 superseded. A conflicting payload at the same version is refused. A status-only
 request omits the DialogRequest and reads the exact current receipt under the

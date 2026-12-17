@@ -51,6 +51,8 @@ export interface Envelope {
         | { $case: 'controllerContextsResult'; controllerContextsResult: ControllerContextsResult }
         | { $case: 'requestDecision'; requestDecision: RequestDecision }
         | { $case: 'subscriptionReset'; subscriptionReset: SubscriptionReset }
+        | { $case: 'blfNotifyReady'; blfNotifyReady: BlfNotifyReady }
+        | { $case: 'blfNotifyGrant'; blfNotifyGrant: BlfNotifyGrant }
         | undefined;
 }
 
@@ -621,6 +623,18 @@ export interface BlfNotify {
     generation: bigint;
     subscriptionRevision: bigint;
     notify?: DialogRequest | undefined;
+}
+
+/** Fresh writer authorization for dispatching the latest queued snapshot. */
+export interface BlfNotifyReady {
+    context?: ContextRef | undefined;
+    generation: bigint;
+    subscriptionRevision: bigint;
+}
+
+/** Admission is omitted when the controller cannot authorize the pending send. */
+export interface BlfNotifyGrant {
+    admission?: CommandAdmission | undefined;
 }
 
 export interface BlfNotifyResult {
@@ -1372,7 +1386,39 @@ export const Envelope: MessageFns<Envelope> = {
                                                                                                                           object.subscription_reset
                                                                                                                       )
                                                                                                               }
-                                                                                                            : undefined
+                                                                                                            : isSet(object.blfNotifyReady)
+                                                                                                              ? {
+                                                                                                                    $case: 'blfNotifyReady',
+                                                                                                                    blfNotifyReady:
+                                                                                                                        BlfNotifyReady.fromJSON(
+                                                                                                                            object.blfNotifyReady
+                                                                                                                        )
+                                                                                                                }
+                                                                                                              : isSet(object.blf_notify_ready)
+                                                                                                                ? {
+                                                                                                                      $case: 'blfNotifyReady',
+                                                                                                                      blfNotifyReady:
+                                                                                                                          BlfNotifyReady.fromJSON(
+                                                                                                                              object.blf_notify_ready
+                                                                                                                          )
+                                                                                                                  }
+                                                                                                                : isSet(object.blfNotifyGrant)
+                                                                                                                  ? {
+                                                                                                                        $case: 'blfNotifyGrant',
+                                                                                                                        blfNotifyGrant:
+                                                                                                                            BlfNotifyGrant.fromJSON(
+                                                                                                                                object.blfNotifyGrant
+                                                                                                                            )
+                                                                                                                    }
+                                                                                                                  : isSet(object.blf_notify_grant)
+                                                                                                                    ? {
+                                                                                                                          $case: 'blfNotifyGrant',
+                                                                                                                          blfNotifyGrant:
+                                                                                                                              BlfNotifyGrant.fromJSON(
+                                                                                                                                  object.blf_notify_grant
+                                                                                                                              )
+                                                                                                                      }
+                                                                                                                    : undefined
         };
     },
 
@@ -1447,6 +1493,10 @@ export const Envelope: MessageFns<Envelope> = {
             obj.requestDecision = RequestDecision.toJSON(message.payload.requestDecision);
         } else if (message.payload?.$case === 'subscriptionReset') {
             obj.subscriptionReset = SubscriptionReset.toJSON(message.payload.subscriptionReset);
+        } else if (message.payload?.$case === 'blfNotifyReady') {
+            obj.blfNotifyReady = BlfNotifyReady.toJSON(message.payload.blfNotifyReady);
+        } else if (message.payload?.$case === 'blfNotifyGrant') {
+            obj.blfNotifyGrant = BlfNotifyGrant.toJSON(message.payload.blfNotifyGrant);
         }
         return obj;
     }
@@ -3211,6 +3261,50 @@ export const BlfNotify: MessageFns<BlfNotify> = {
         }
         if (message.notify !== undefined) {
             obj.notify = DialogRequest.toJSON(message.notify);
+        }
+        return obj;
+    }
+};
+
+export const BlfNotifyReady: MessageFns<BlfNotifyReady> = {
+    fromJSON(value: unknown): BlfNotifyReady {
+        const object = isObject(value) ? value : {};
+        return {
+            context: isSet(object.context) ? ContextRef.fromJSON(object.context) : undefined,
+            generation: isSet(object.generation) ? BigInt(globalThis.String(object.generation)) : 0n,
+            subscriptionRevision: isSet(object.subscriptionRevision)
+                ? BigInt(globalThis.String(object.subscriptionRevision))
+                : isSet(object.subscription_revision)
+                  ? BigInt(globalThis.String(object.subscription_revision))
+                  : 0n
+        };
+    },
+
+    toJSON(message: BlfNotifyReady): unknown {
+        const obj: Record<string, unknown> = {};
+        if (message.context !== undefined) {
+            obj.context = ContextRef.toJSON(message.context);
+        }
+        if (message.generation !== 0n) {
+            obj.generation = message.generation.toString();
+        }
+        if (message.subscriptionRevision !== 0n) {
+            obj.subscriptionRevision = message.subscriptionRevision.toString();
+        }
+        return obj;
+    }
+};
+
+export const BlfNotifyGrant: MessageFns<BlfNotifyGrant> = {
+    fromJSON(value: unknown): BlfNotifyGrant {
+        const object = isObject(value) ? value : {};
+        return { admission: isSet(object.admission) ? CommandAdmission.fromJSON(object.admission) : undefined };
+    },
+
+    toJSON(message: BlfNotifyGrant): unknown {
+        const obj: Record<string, unknown> = {};
+        if (message.admission !== undefined) {
+            obj.admission = CommandAdmission.toJSON(message.admission);
         }
         return obj;
     }

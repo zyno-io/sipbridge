@@ -523,6 +523,11 @@ func (e *ResidentMemory) respondResident(ctx context.Context, peer *control.Peer
 		_ = e.scheduleResidentDialogLocked(c, dialogKey, dialogEffects)
 	}
 	if subscription != nil {
+		if subscription.Terminating {
+			e.retireResidentBlfLocked(c)
+		} else {
+			e.discardResidentBlfLocked(c)
+		}
 		if direct == nil {
 			c.requiredNotifyBudget = requiredNotify
 		}
@@ -569,7 +574,7 @@ func (e *ResidentMemory) respondResident(ctx context.Context, peer *control.Peer
 		e.clearResidentDecisionLocked(c, tx)
 		if notifyTx != nil {
 			c.blfSubscriptionRevision = c.snapshot.Revision
-			if version := direct.value.Notify.GetBlfVersion(); version != 0 {
+			if version := direct.value.Notify.GetBlfVersion(); version != 0 && !c.subscription.Terminating {
 				c.blf = residentBlfReceipt{version: version, revision: c.snapshot.Revision}
 			}
 			c.transactions[notifyTx.native.Key] = notifyTx

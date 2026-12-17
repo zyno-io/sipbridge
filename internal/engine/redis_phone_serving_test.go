@@ -446,7 +446,7 @@ func TestRedisServingPhoneNotifyReturnsUnknownBeforeControlDeadline(t *testing.T
 	}
 }
 
-func TestRedisServingPhoneBlfAcceptanceDoesNotWaitForSipFinal(t *testing.T) {
+func TestRedisServingPhoneBlfReplacesPendingSnapshotsAndDiscardsOnExpiry(t *testing.T) {
 	f := newPhoneServingFixture(t)
 	app := &pb.ProcessRef{InstanceId: "controller", Epoch: uuid.NewString()}
 	peer, ws, session := f.controller(t, app, 1)
@@ -512,6 +512,28 @@ func TestRedisServingPhoneBlfAcceptanceDoesNotWaitForSipFinal(t *testing.T) {
 			return reply.GetResult()
 		}
 	}
+	readGrantRequest := func() *pb.Envelope {
+		t.Helper()
+		for {
+			request := readControllerEnvelope(t, f.ctx, ws)
+			if ping := request.GetPing(); ping != nil {
+				writeControllerEnvelope(t, f.ctx, ws, &pb.Envelope{SessionId: session, CorrelationId: request.CorrelationId, Payload: &pb.Envelope_Pong{Pong: ping}})
+				continue
+			}
+			if ready := request.GetBlfNotifyReady(); ready.GetGeneration() != 1 || ready.GetSubscriptionRevision() != initial.Snapshot.Revision ||
+				!proto.Equal(ready.GetContext(), initial.Snapshot.Context) {
+				t.Fatal("fresh grant request must identify the accepted subscription", request)
+			}
+			return request
+		}
+	}
+	grant := func(request *pb.Envelope) {
+		t.Helper()
+		writeControllerEnvelope(t, f.ctx, ws, &pb.Envelope{SessionId: session, CorrelationId: request.CorrelationId,
+			Payload: &pb.Envelope_BlfNotifyGrant{BlfNotifyGrant: &pb.BlfNotifyGrant{Admission: &pb.CommandAdmission{
+				DirectoryEpoch: initial.Snapshot.DirectoryEpoch, ExpiresAtMs: uint64(time.Now().Add(time.Second).UnixMilli()), SelectedFlow: flow,
+			}}}})
+	}
 	accepted := send(2, "early")
 	if accepted.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING || accepted.GetBlfNotify().GetSettleByMs() < uint64(time.Now().Add(20*time.Second).UnixMilli()) {
 		t.Fatal("native acceptance or settlement deadline missing", accepted)
@@ -525,28 +547,63 @@ func TestRedisServingPhoneBlfAcceptanceDoesNotWaitForSipFinal(t *testing.T) {
 	if replay := send(2, "early"); replay.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
 		t.Fatal("exact replay did not return the original receipt", replay)
 	}
-	if busy := send(3, "idle"); busy.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_BUSY {
-		t.Fatal("clear was admitted while earlier NOTIFY was pending", busy)
+	if queued := send(3, "intermediate"); queued.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
+		t.Fatal("new state was not queued while the earlier NOTIFY was pending", queued)
+	}
+	if replacement := send(4, "idle"); replacement.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
+		t.Fatal("latest state did not replace the queue", replacement)
+	}
+	if stale := send(3, ""); stale.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_SUPERSEDED {
+		t.Fatal("replaced state retained a live receipt", stale)
 	}
 	select {
 	case unexpected := <-f.writes:
-		t.Fatal("replay or busy submission wrote SIP", string(unexpected.wire))
+		t.Fatal("queued or replayed state wrote SIP before the older final", string(unexpected.wire))
 	case <-time.After(1100 * time.Millisecond):
 	}
 	complete(early)
-	if final := send(2, ""); final.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_SETTLED || final.GetSipStatus() != 200 {
-		t.Fatal("late final missing from retained receipt", final)
-	}
-	if cleared := send(3, "idle"); cleared.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
-		t.Fatal("clear did not receive native acceptance", cleared)
-	}
+	grant(readGrantRequest())
+	var idle phoneTestWrite
 	select {
-	case idle := <-f.writes:
+	case idle = <-f.writes:
 		if !bytes.Contains(idle.wire, []byte("CSeq: 3 NOTIFY")) || !bytes.HasSuffix(idle.wire, []byte("idle")) {
-			t.Fatal("clear did not advance exactly one CSeq", string(idle.wire))
+			t.Fatal("only the latest state should advance CSeq", string(idle.wire))
 		}
 	case <-f.ctx.Done():
 		t.Fatal("idle NOTIFY missing")
+	}
+	if queued := send(5, "discard-me"); queued.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
+		t.Fatal("expiry fixture did not queue an update", queued)
+	}
+	complete(idle)
+	lateRequest := readGrantRequest()
+	c, err := f.e.phone.findContext(initial.Snapshot.Context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	pending := c.pendingBlf
+	expiry := time.Now().Add(-time.Millisecond).UnixMilli()
+	c.subscription.ExpiresMS = expiry
+	c.mu.Unlock()
+	f.e.phone.fireResidentSubscriptionDeadline(residentDeadline{
+		key: residentDeadlineKey{kind: residentSubscriptionDeadline, contextID: initial.Snapshot.Context.Id}, generation: uint64(expiry),
+	})
+	c.mu.Lock()
+	cleaned := pending != nil && pending.work == nil && pending.cancel == nil && pending.charged == 0 &&
+		c.pendingBlf == nil && c.blf == (residentBlfReceipt{}) && c.subscription.Terminating
+	c.mu.Unlock()
+	f.e.phone.mu.Lock()
+	queueDeadline := f.e.phone.deadlines.byKey[residentDeadlineKey{kind: residentBlfQueueDeadline, contextID: initial.Snapshot.Context.Id}]
+	f.e.phone.mu.Unlock()
+	if !cleaned || queueDeadline != nil {
+		t.Fatal("expiry retained the queued snapshot or its dispatch request")
+	}
+	grant(lateRequest)
+	select {
+	case late := <-f.writes:
+		t.Fatal("late grant wrote queued state after expiry", string(late.wire))
+	case <-time.After(100 * time.Millisecond):
 	}
 	snapshot, err := f.e.phone.inspectResident(f.ctx, app, initial.Snapshot.Context)
 	if err != nil || snapshot.GetSnapshot().GetCommandSequence() != initial.Snapshot.CommandSequence {

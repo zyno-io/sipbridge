@@ -212,6 +212,7 @@ func run() (runErr error) {
 	stateBackend := pb.SessionHelloAck_MEMORY
 	if stateConfig.Backend == redisBackend {
 		stateBackend = pb.SessionHelloAck_REDIS
+		capabilities = append(capabilities, control.BlfNotifyAcceptanceCapability)
 	}
 	if authPolicy != nil {
 		capabilities = append(capabilities, engine.LocalChallengeCapability)

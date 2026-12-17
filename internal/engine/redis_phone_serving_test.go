@@ -86,7 +86,7 @@ func newPhoneServingFixture(t *testing.T) *phoneServingFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.caps = []string{Capability, control.StateCapability, control.NativeCompletionCapability, control.CommandAdmissionCapability, control.CommandBudgetCapability, control.DialogContinuityCapability, control.RequestDecisionCapability}
+	f.caps = []string{Capability, control.StateCapability, control.NativeCompletionCapability, control.CommandAdmissionCapability, control.CommandBudgetCapability, control.DialogContinuityCapability, control.RequestDecisionCapability, control.BlfNotifyAcceptanceCapability, control.SubscriptionResetCapability}
 	f.server, err = control.NewServer(control.Config{Process: process, Authenticator: auth, AllowPlain: true, StateAuthority: connection.Authority(), Capabilities: f.caps,
 		OnApplicationLease: func(ctx context.Context, app *pb.ProcessRef, term string) (*pb.ApplicationLease, error) {
 			return f.e.ApplicationLease(ctx, app, term)
@@ -443,6 +443,114 @@ func TestRedisServingPhoneNotifyReturnsUnknownBeforeControlDeadline(t *testing.T
 	result, err = f.e.phone.inspectResident(f.ctx, app, ref)
 	if err != nil || result.GetCertainty() != pb.OperationResult_COMPLETED || result.GetResponse().GetStatus() != 200 {
 		t.Fatal("late SIP final did not settle the retained command", result, err)
+	}
+}
+
+func TestRedisServingPhoneBlfAcceptanceDoesNotWaitForSipFinal(t *testing.T) {
+	f := newPhoneServingFixture(t)
+	app := &pb.ProcessRef{InstanceId: "controller", Epoch: uuid.NewString()}
+	peer, ws, session := f.controller(t, app, 1)
+	if !peer.SetSubscriptionGeneration(1) {
+		t.Fatal("subscription generation not ready")
+	}
+	flow := f.flow("tls")
+	message := stateTestRequest("SUBSCRIBE", 1, "", "blf-sub")
+	message.Wire = []byte(strings.Replace(string(message.Wire), "Content-Length:", "Event: dialog\r\nExpires: 90\r\nContent-Length:", 1))
+	if err := f.e.ReceiveRequest(f.ctx, peer, flow, message); err != nil {
+		t.Fatal(err)
+	}
+	request := readControllerEnvelope(t, f.ctx, ws).GetRequest()
+	decision := residentDirectDecision(request, 1, 202)
+	decision.Headers = []*pb.Header{{Name: "Expires", Value: "90"}}
+	decision.SubscriptionGeneration = proto.Uint64(1)
+	decision.Notify.BlfVersion = proto.Uint64(1)
+	initial := residentSendDecision(t, f.ctx, ws, session, "blf-subscribe", decision)
+	if initial.Certainty != pb.OperationResult_ACCEPTED {
+		t.Fatal(initial)
+	}
+	var notify phoneTestWrite
+	for range 2 {
+		select {
+		case write := <-f.writes:
+			if bytes.HasPrefix(write.wire, []byte("NOTIFY ")) {
+				notify = write
+			}
+		case <-f.ctx.Done():
+			t.Fatal("required NOTIFY missing")
+		}
+	}
+	complete := func(write phoneTestWrite) {
+		t.Helper()
+		response, err := portable.ResponseFor(portable.RestoreMessage(write.wire, "tls", "", ""), 200, "OK", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if handled, err := f.e.TryNativeCompletion(f.ctx, flow, &pb.SipMessage{Wire: response.WireBytes()}); err != nil || !handled {
+			t.Fatal("NOTIFY final did not match", handled, err)
+		}
+	}
+	complete(notify)
+	send := func(version uint64, body string) *pb.OperationResult {
+		t.Helper()
+		command := &pb.Command{Context: initial.Snapshot.Context, Admission: &pb.CommandAdmission{
+			DirectoryEpoch: initial.Snapshot.DirectoryEpoch, ExpiresAtMs: uint64(time.Now().Add(time.Second).UnixMilli()), SelectedFlow: flow,
+		}, Action: &pb.Command_BlfNotify{BlfNotify: &pb.BlfNotify{Version: version, Generation: 1, SubscriptionRevision: initial.Snapshot.Revision}}}
+		if body != "" {
+			command.GetBlfNotify().Notify = &pb.DialogRequest{Method: "NOTIFY", Body: []byte(body), BlfVersion: proto.Uint64(version)}
+		}
+		id := uuid.NewString()
+		writeControllerEnvelope(t, f.ctx, ws, &pb.Envelope{SessionId: session, CorrelationId: id, RemainingBudgetMs: 900, Payload: &pb.Envelope_Command{Command: command}})
+		for {
+			reply := readControllerEnvelope(t, f.ctx, ws)
+			if ping := reply.GetPing(); ping != nil {
+				writeControllerEnvelope(t, f.ctx, ws, &pb.Envelope{SessionId: session, CorrelationId: reply.CorrelationId, Payload: &pb.Envelope_Pong{Pong: ping}})
+				continue
+			}
+			if reply.CorrelationId != id || reply.GetResult() == nil {
+				t.Fatal("unexpected BLF control reply", reply)
+			}
+			return reply.GetResult()
+		}
+	}
+	accepted := send(2, "early")
+	if accepted.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING || accepted.GetBlfNotify().GetSettleByMs() < uint64(time.Now().Add(20*time.Second).UnixMilli()) {
+		t.Fatal("native acceptance or settlement deadline missing", accepted)
+	}
+	var early phoneTestWrite
+	select {
+	case early = <-f.writes:
+	case <-f.ctx.Done():
+		t.Fatal("early NOTIFY missing")
+	}
+	if replay := send(2, "early"); replay.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
+		t.Fatal("exact replay did not return the original receipt", replay)
+	}
+	if busy := send(3, "idle"); busy.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_BUSY {
+		t.Fatal("clear was admitted while earlier NOTIFY was pending", busy)
+	}
+	select {
+	case unexpected := <-f.writes:
+		t.Fatal("replay or busy submission wrote SIP", string(unexpected.wire))
+	case <-time.After(1100 * time.Millisecond):
+	}
+	complete(early)
+	if final := send(2, ""); final.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_SETTLED || final.GetSipStatus() != 200 {
+		t.Fatal("late final missing from retained receipt", final)
+	}
+	if cleared := send(3, "idle"); cleared.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
+		t.Fatal("clear did not receive native acceptance", cleared)
+	}
+	select {
+	case idle := <-f.writes:
+		if !bytes.Contains(idle.wire, []byte("CSeq: 3 NOTIFY")) || !bytes.HasSuffix(idle.wire, []byte("idle")) {
+			t.Fatal("clear did not advance exactly one CSeq", string(idle.wire))
+		}
+	case <-f.ctx.Done():
+		t.Fatal("idle NOTIFY missing")
+	}
+	snapshot, err := f.e.phone.inspectResident(f.ctx, app, initial.Snapshot.Context)
+	if err != nil || snapshot.GetSnapshot().GetCommandSequence() != initial.Snapshot.CommandSequence {
+		t.Fatal("BLF advanced the direct-decision sequence", snapshot, err)
 	}
 }
 

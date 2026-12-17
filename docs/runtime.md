@@ -876,6 +876,16 @@ committed SIP transaction keeps its native timers and can still record a
 late final. The control wait does not establish whether the phone received
 the request or whether its subscription has ended.
 
+With the BLF acceptance capability, active full-state dialog NOTIFY commits
+its normal resident output and transaction and releases the control operation
+without waiting for the phone's final response. The SIP transaction retains
+its ordinary Timer F and socket authority. A later active update defers
+before consuming CSeq if a preceding NOTIFY still owns its transaction or
+unsent output. A fixed-size subscription receipt retains the latest accepted
+version, content fingerprint, deadline and final disposition independently of
+retired transaction wire. The exact owner can read that receipt after a
+control reconnect. An ended subscription still follows native retirement.
+
 ## Bounded SIP connection drain
 
 SIGTERM and interrupt make `/sip-readyz` return 503 immediately. SIP ingress and

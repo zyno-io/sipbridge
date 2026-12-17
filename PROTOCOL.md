@@ -898,6 +898,26 @@ matching subscription. Unsupported event packages/routes fail explicitly.
 Rejecting a SUBSCRIBE refresh does not roll back an independently accepted
 registration-flow replacement.
 
+The Redis phone owner optionally negotiates `sip.blf-notify-acceptance.v1`.
+A versioned active dialog-package NOTIFY uses `Command.blf_notify` with
+generic command sequence zero. It carries the exact subscription generation,
+accepted SUBSCRIBE revision, and dialog-info version. Ownership, current
+generation, expiry, and the pinned socket are checked before admission.
+Successful admission commits one native output and returns ACCEPTED without
+waiting for a SIP final. A live previous NOTIFY returns BUSY before consuming
+a SIP CSeq or changing the receipt. Required SUBSCRIBE NOTIFYs carry the
+version in their nested DialogRequest and advance the same native watermark.
+
+The owner retains one active-update receipt and immutable content fingerprint.
+Exact replay returns that receipt without a new SIP write. An older version is
+superseded. A conflicting payload at the same version is refused. A status-only
+request omits the DialogRequest and reads the exact current receipt under the
+same authority. It reports the native settlement deadline while pending and
+the correlated final SIP status or a retryable failure after settlement.
+The controller retains only a deferred check for accepted work and retries
+current state when the receipt reports failure. SIP transaction timing and
+native retirement remain unchanged.
+
 #### Presence store reset
 
 The optional `sip.subscription-reset.v1` capability lets the controller reset

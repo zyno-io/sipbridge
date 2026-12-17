@@ -607,11 +607,83 @@ export interface DialogRequest {
     body: Buffer;
     headers: Header[];
     blfCapture?: BlfCaptureAttribution | undefined;
+    blfVersion?: bigint | undefined;
 }
 
 export interface BlfCaptureAttribution {
     deliveryId: string;
     nativeCallIds: string[];
+}
+
+/** Versioned active subscription NOTIFY. Omit notify to observe one receipt. */
+export interface BlfNotify {
+    version: bigint;
+    generation: bigint;
+    subscriptionRevision: bigint;
+    notify?: DialogRequest | undefined;
+}
+
+export interface BlfNotifyResult {
+    disposition: BlfNotifyResult_Disposition;
+    version: bigint;
+    settleByMs: bigint;
+}
+
+export enum BlfNotifyResult_Disposition {
+    UNSPECIFIED = 0,
+    PENDING = 1,
+    BUSY = 2,
+    SETTLED = 3,
+    SUPERSEDED = 4,
+    GONE = 5,
+    UNRECOGNIZED = -1
+}
+
+export function blfNotifyResult_DispositionFromJSON(object: unknown): BlfNotifyResult_Disposition {
+    switch (object) {
+        case 0:
+        case 'UNSPECIFIED':
+            return BlfNotifyResult_Disposition.UNSPECIFIED;
+        case 1:
+        case 'PENDING':
+            return BlfNotifyResult_Disposition.PENDING;
+        case 2:
+        case 'BUSY':
+            return BlfNotifyResult_Disposition.BUSY;
+        case 3:
+        case 'SETTLED':
+            return BlfNotifyResult_Disposition.SETTLED;
+        case 4:
+        case 'SUPERSEDED':
+            return BlfNotifyResult_Disposition.SUPERSEDED;
+        case 5:
+        case 'GONE':
+            return BlfNotifyResult_Disposition.GONE;
+        case -1:
+        case 'UNRECOGNIZED':
+        default:
+            return BlfNotifyResult_Disposition.UNRECOGNIZED;
+    }
+}
+
+export function blfNotifyResult_DispositionToJSON(object: BlfNotifyResult_Disposition): string {
+    switch (object) {
+        case BlfNotifyResult_Disposition.UNSPECIFIED:
+            return 'UNSPECIFIED';
+        case BlfNotifyResult_Disposition.PENDING:
+            return 'PENDING';
+        case BlfNotifyResult_Disposition.BUSY:
+            return 'BUSY';
+        case BlfNotifyResult_Disposition.SETTLED:
+            return 'SETTLED';
+        case BlfNotifyResult_Disposition.SUPERSEDED:
+            return 'SUPERSEDED';
+        case BlfNotifyResult_Disposition.GONE:
+            return 'GONE';
+        case BlfNotifyResult_Disposition.UNRECOGNIZED:
+        default:
+            return 'UNRECOGNIZED';
+    }
 }
 
 export interface Cancel {
@@ -648,6 +720,7 @@ export interface Command {
         | { $case: 'dialogRequest'; dialogRequest: DialogRequest }
         | { $case: 'cancel'; cancel: Cancel }
         | { $case: 'resumeDialogRequest'; resumeDialogRequest: ResumeDialogRequest }
+        | { $case: 'blfNotify'; blfNotify: BlfNotify }
         | undefined;
 }
 
@@ -660,6 +733,7 @@ export interface OperationResult {
     response?: SipMessage | undefined;
     retirementProof?: ContextRetirementProof | undefined;
     dialogRecovery?: DialogRecovery | undefined;
+    blfNotify?: BlfNotifyResult | undefined;
 }
 
 export enum OperationResult_Certainty {
@@ -3050,6 +3124,11 @@ export const DialogRequest: MessageFns<DialogRequest> = {
                 ? BlfCaptureAttribution.fromJSON(object.blfCapture)
                 : isSet(object.blf_capture)
                   ? BlfCaptureAttribution.fromJSON(object.blf_capture)
+                  : undefined,
+            blfVersion: isSet(object.blfVersion)
+                ? BigInt(globalThis.String(object.blfVersion))
+                : isSet(object.blf_version)
+                  ? BigInt(globalThis.String(object.blf_version))
                   : undefined
         };
     },
@@ -3067,6 +3146,9 @@ export const DialogRequest: MessageFns<DialogRequest> = {
         }
         if (message.blfCapture !== undefined) {
             obj.blfCapture = BlfCaptureAttribution.toJSON(message.blfCapture);
+        }
+        if (message.blfVersion !== undefined) {
+            obj.blfVersion = message.blfVersion.toString();
         }
         return obj;
     }
@@ -3096,6 +3178,68 @@ export const BlfCaptureAttribution: MessageFns<BlfCaptureAttribution> = {
         }
         if (message.nativeCallIds?.length) {
             obj.nativeCallIds = message.nativeCallIds;
+        }
+        return obj;
+    }
+};
+
+export const BlfNotify: MessageFns<BlfNotify> = {
+    fromJSON(value: unknown): BlfNotify {
+        const object = isObject(value) ? value : {};
+        return {
+            version: isSet(object.version) ? BigInt(globalThis.String(object.version)) : 0n,
+            generation: isSet(object.generation) ? BigInt(globalThis.String(object.generation)) : 0n,
+            subscriptionRevision: isSet(object.subscriptionRevision)
+                ? BigInt(globalThis.String(object.subscriptionRevision))
+                : isSet(object.subscription_revision)
+                  ? BigInt(globalThis.String(object.subscription_revision))
+                  : 0n,
+            notify: isSet(object.notify) ? DialogRequest.fromJSON(object.notify) : undefined
+        };
+    },
+
+    toJSON(message: BlfNotify): unknown {
+        const obj: Record<string, unknown> = {};
+        if (message.version !== 0n) {
+            obj.version = message.version.toString();
+        }
+        if (message.generation !== 0n) {
+            obj.generation = message.generation.toString();
+        }
+        if (message.subscriptionRevision !== 0n) {
+            obj.subscriptionRevision = message.subscriptionRevision.toString();
+        }
+        if (message.notify !== undefined) {
+            obj.notify = DialogRequest.toJSON(message.notify);
+        }
+        return obj;
+    }
+};
+
+export const BlfNotifyResult: MessageFns<BlfNotifyResult> = {
+    fromJSON(value: unknown): BlfNotifyResult {
+        const object = isObject(value) ? value : {};
+        return {
+            disposition: isSet(object.disposition) ? blfNotifyResult_DispositionFromJSON(object.disposition) : 0,
+            version: isSet(object.version) ? BigInt(globalThis.String(object.version)) : 0n,
+            settleByMs: isSet(object.settleByMs)
+                ? BigInt(globalThis.String(object.settleByMs))
+                : isSet(object.settle_by_ms)
+                  ? BigInt(globalThis.String(object.settle_by_ms))
+                  : 0n
+        };
+    },
+
+    toJSON(message: BlfNotifyResult): unknown {
+        const obj: Record<string, unknown> = {};
+        if (message.disposition !== 0) {
+            obj.disposition = blfNotifyResult_DispositionToJSON(message.disposition);
+        }
+        if (message.version !== 0n) {
+            obj.version = message.version.toString();
+        }
+        if (message.settleByMs !== 0n) {
+            obj.settleByMs = message.settleByMs.toString();
         }
         return obj;
     }
@@ -3233,7 +3377,11 @@ export const Command: MessageFns<Command> = {
                                     $case: 'resumeDialogRequest',
                                     resumeDialogRequest: ResumeDialogRequest.fromJSON(object.resume_dialog_request)
                                 }
-                              : undefined
+                              : isSet(object.blfNotify)
+                                ? { $case: 'blfNotify', blfNotify: BlfNotify.fromJSON(object.blfNotify) }
+                                : isSet(object.blf_notify)
+                                  ? { $case: 'blfNotify', blfNotify: BlfNotify.fromJSON(object.blf_notify) }
+                                  : undefined
         };
     },
 
@@ -3258,6 +3406,8 @@ export const Command: MessageFns<Command> = {
             obj.cancel = Cancel.toJSON(message.action.cancel);
         } else if (message.action?.$case === 'resumeDialogRequest') {
             obj.resumeDialogRequest = ResumeDialogRequest.toJSON(message.action.resumeDialogRequest);
+        } else if (message.action?.$case === 'blfNotify') {
+            obj.blfNotify = BlfNotify.toJSON(message.action.blfNotify);
         }
         return obj;
     }
@@ -3286,6 +3436,11 @@ export const OperationResult: MessageFns<OperationResult> = {
                 ? DialogRecovery.fromJSON(object.dialogRecovery)
                 : isSet(object.dialog_recovery)
                   ? DialogRecovery.fromJSON(object.dialog_recovery)
+                  : undefined,
+            blfNotify: isSet(object.blfNotify)
+                ? BlfNotifyResult.fromJSON(object.blfNotify)
+                : isSet(object.blf_notify)
+                  ? BlfNotifyResult.fromJSON(object.blf_notify)
                   : undefined
         };
     },
@@ -3315,6 +3470,9 @@ export const OperationResult: MessageFns<OperationResult> = {
         }
         if (message.dialogRecovery !== undefined) {
             obj.dialogRecovery = DialogRecovery.toJSON(message.dialogRecovery);
+        }
+        if (message.blfNotify !== undefined) {
+            obj.blfNotify = BlfNotifyResult.toJSON(message.blfNotify);
         }
         return obj;
     }

@@ -21,6 +21,9 @@ func (e *ResidentMemory) command(ctx context.Context, peer *control.Peer, cmd *p
 	if cmd == nil || cmd.Context == nil {
 		return nil, errors.New("command context required")
 	}
+	if cmd.GetBlfNotify() != nil {
+		return e.residentBlfNotify(peer, cmd, deadline)
+	}
 	if cmd.GetRespond() == nil {
 		return e.commandResidentClient(ctx, peer, cmd, operation, deadline)
 	}
@@ -218,6 +221,13 @@ func (e *ResidentMemory) respondResident(ctx context.Context, peer *control.Peer
 		}
 	}
 	if direct != nil && subscription != nil {
+		version := direct.value.Notify.GetBlfVersion()
+		if version != 0 && (version <= c.blf.version || version >= 1<<53 || !peer.HasCapability(control.BlfNotifyAcceptanceCapability)) {
+			return refuse(errors.New("invalid required BLF version"))
+		}
+		if version != 0 && residentBlfUnstarted(c) {
+			return refuse(&portable.ProtocolError{Status: 503, Reason: "ordinary NOTIFY write pending"})
+		}
 		bindResidentDecisionSnapshot(snapshot, direct)
 		view := &residentContext{snapshot: snapshot, subscription: subscription, flow: c.flow}
 		view.snapshot.PrincipalId, view.snapshot.BindingId = direct.value.PrincipalId, direct.value.BindingId
@@ -558,6 +568,10 @@ func (e *ResidentMemory) respondResident(ctx context.Context, peer *control.Peer
 		c.flow = directFlow
 		e.clearResidentDecisionLocked(c, tx)
 		if notifyTx != nil {
+			c.blfSubscriptionRevision = c.snapshot.Revision
+			if version := direct.value.Notify.GetBlfVersion(); version != 0 {
+				c.blf = residentBlfReceipt{version: version, revision: c.snapshot.Revision}
+			}
 			c.transactions[notifyTx.native.Key] = notifyTx
 			e.mu.Lock()
 			for _, selector := range notifyTx.selectors {

@@ -45,7 +45,7 @@ func (e *ResidentMemory) Handle(peer *control.Peer, envelope *pb.Envelope) error
 		ctx, cancel := context.WithDeadline(e.ctx, deadline)
 		defer cancel()
 		workCtx, workDeadline := ctx, deadline
-		phoneNotify := e.phoneDomain && envelope.GetCommand().GetDialogRequest().GetMethod() == "NOTIFY"
+		phoneNotify := e.phoneDomain && (envelope.GetCommand().GetDialogRequest().GetMethod() == "NOTIFY" || envelope.GetCommand().GetBlfNotify() != nil)
 		if phoneNotify {
 			budget := time.Duration(envelope.RemainingBudgetMs) * time.Millisecond
 			workDeadline = deadline.Add(-min(100*time.Millisecond, budget/8))

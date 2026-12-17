@@ -228,8 +228,14 @@ message CredentialLookup { ContextRef context = 1; CredentialRef credential = 2;
 message CredentialResult { string username = 1; string password = 2; string version = 3; string error = 4; }
 message NetworkTarget { string proxy = 1; string transport = 2; CredentialRef credential = 5; }
 message OpenUac { string uri = 1; bytes body = 2; repeated Header headers = 3; string binding_id = 4; string principal_id = 5; NetworkTarget network = 6; string transport = 7; string method = 8; optional string outbound_call_id = 9; optional string native_call_id = 10; }
-message DialogRequest { string method = 1; bytes body = 2; repeated Header headers = 3; BlfCaptureAttribution blf_capture = 4; }
+message DialogRequest { string method = 1; bytes body = 2; repeated Header headers = 3; BlfCaptureAttribution blf_capture = 4; optional uint64 blf_version = 5; }
 message BlfCaptureAttribution { string delivery_id = 1; repeated string native_call_ids = 2; }
+// Versioned active subscription NOTIFY. Omit notify to observe one receipt.
+message BlfNotify { uint64 version = 1; uint64 generation = 2; uint64 subscription_revision = 3; DialogRequest notify = 4; }
+message BlfNotifyResult {
+  enum Disposition { UNSPECIFIED = 0; PENDING = 1; BUSY = 2; SETTLED = 3; SUPERSEDED = 4; GONE = 5; }
+  Disposition disposition = 1; uint64 version = 2; uint64 settle_by_ms = 3;
+}
 message Cancel { optional bool completed_elsewhere = 1; }
 // One command-time policy/route decision from the authenticated controller.
 // It authorizes only this command's native construction, never arbitrary wire.
@@ -245,7 +251,7 @@ message CommandAdmission {
 message ResumeDialogRequest { string operation_id = 1; }
 message Command {
   ContextRef context = 1; uint64 sequence = 2; CommandAdmission admission = 3;
-  oneof action { Respond respond = 10; OpenUac open_uac = 11; DialogRequest dialog_request = 12; Cancel cancel = 13; ResumeDialogRequest resume_dialog_request = 14; }
+  oneof action { Respond respond = 10; OpenUac open_uac = 11; DialogRequest dialog_request = 12; Cancel cancel = 13; ResumeDialogRequest resume_dialog_request = 14; BlfNotify blf_notify = 15; }
 }
 message OperationResult {
   enum Certainty { UNSPECIFIED = 0; NOT_ACCEPTED = 1; ACCEPTED = 2; COMPLETED = 3; UNKNOWN = 4; }
@@ -253,6 +259,7 @@ message OperationResult {
   ContextSnapshot snapshot = 4; SipMessage request = 5; SipMessage response = 6;
   ContextRetirementProof retirement_proof = 7;
   DialogRecovery dialog_recovery = 8;
+  BlfNotifyResult blf_notify = 9;
 }
 message DialogRecovery {
   enum Disposition { UNSPECIFIED = 0; SOCKET_GONE = 1; RESUMABLE = 2; }

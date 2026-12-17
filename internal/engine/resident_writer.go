@@ -316,6 +316,12 @@ func (e *ResidentMemory) reserveResidentOutputLocked(c *residentContext, write *
 	if e.phoneDomain && output.state == residentOutputAuthorized && output.write.Permit.Authorization.AuthorityClass == pb.EffectAuthorization_APPLICATION {
 		var reserved *CommittedWrite
 		err := output.applicationCapability.Guard(c.snapshot.Application, output.write.Permit.Authorization.ApplicationLeaseTerm, func(until time.Time) error {
+			if tx := c.transactions[output.transaction]; tx != nil && tx.blfVersion != 0 &&
+				(c.snapshot.Ended || c.subscription == nil || c.subscription.Terminating ||
+					c.subscription.ExpiresMS <= time.Now().UnixMilli() || c.subscriptionGeneration < e.subscriptionGeneration.Load() ||
+					tx.blfRevision != c.blfSubscriptionRevision) {
+				return errors.New("BLF output authority changed")
+			}
 			if !proto.Equal(output.expectedDelivery, c.snapshot.Delivery) {
 				return errors.New("application output authority changed")
 			}

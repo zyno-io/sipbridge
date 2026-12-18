@@ -899,7 +899,8 @@ Rejecting a SUBSCRIBE refresh does not roll back an independently accepted
 registration-flow replacement.
 
 The sipbridge process that owns the subscription can negotiate
-`sip.blf-notify-acceptance.v1` in both Memory and Redis modes.
+`sip.blf-notify-acceptance.v2` in both Memory and Redis modes. The version
+identifies the acceptance receipt and failure callback together.
 A versioned active dialog-package NOTIFY uses `Command.blf_notify` with
 generic command sequence zero. It carries the exact subscription generation,
 accepted SUBSCRIBE revision, dialog-info version and full snapshot. Acceptance

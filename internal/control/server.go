@@ -25,7 +25,7 @@ const ServingMinor = 1
 const MaxEnvelope = 1024 * 1024
 const LocalChallengeCapability = "sip.local-challenge.v1"
 const SubscriptionResetCapability = "sip.subscription-reset.v1"
-const BlfNotifyAcceptanceCapability = "sip.blf-notify-acceptance.v1"
+const BlfNotifyAcceptanceCapability = "sip.blf-notify-acceptance.v2"
 
 var reference = regexp.MustCompile(`^[A-Za-z0-9_.:@+\-]{1,96}$`)
 

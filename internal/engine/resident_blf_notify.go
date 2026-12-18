@@ -80,7 +80,7 @@ func settleResidentBlf(c *residentContext, tx *residentTransaction, status uint3
 
 func (e *ResidentMemory) residentBlfNotify(peer *control.Peer, cmd *pb.Command, deadline time.Time) (*pb.OperationResult, error) {
 	work := cmd.GetBlfNotify()
-	if !e.phoneDomain || !peer.HasCapability(control.BlfNotifyAcceptanceCapability) || cmd.Sequence != 0 ||
+	if !peer.HasCapability(control.BlfNotifyAcceptanceCapability) || cmd.Sequence != 0 ||
 		work.Version == 0 || work.Version >= 1<<53 || work.Generation == 0 || work.SubscriptionRevision == 0 {
 		return nil, errors.New("invalid BLF operation")
 	}
@@ -107,6 +107,11 @@ func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *contro
 	now := time.Now()
 	policy := cmd.Admission
 	application, term := peer.Application(), peer.ApplicationLease().GetTerm()
+	if !e.phoneDomain {
+		if err := e.validateController(e.ctx, peer); err != nil {
+			return commandRefusal(err), nil
+		}
+	}
 	capability := peer.ApplicationCapability(e.control)
 	if err := capability.Guard(application, term, nil); err != nil {
 		return commandRefusal(err), nil
@@ -115,9 +120,10 @@ func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *contro
 		work.Generation != c.subscriptionGeneration || work.Generation < e.subscriptionGeneration.Load() {
 		return commandRefusal(errors.New("BLF subscription authority changed")), nil
 	}
-	currentOwner := !c.ownerLost && c.applicationCapability == capability &&
-		sameProcess(c.snapshot.Application, application) && c.snapshot.ApplicationLeaseTerm == term
-	if !currentOwner && !e.releasedPhoneSubscriptionLocked(c) {
+	sameApplication := sameProcess(c.snapshot.Application, application)
+	currentOwner := !c.ownerLost && (!e.phoneDomain || c.applicationCapability == capability) &&
+		sameApplication && c.snapshot.ApplicationLeaseTerm == term
+	if !currentOwner && ((!sameApplication && !e.phoneDomain) || !e.releasedPhoneSubscriptionLocked(c)) {
 		return blfResult(pb.BlfNotifyResult_BUSY, work.Version), nil
 	}
 	snapshot := c.snapshot

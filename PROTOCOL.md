@@ -898,7 +898,8 @@ matching subscription. Unsupported event packages/routes fail explicitly.
 Rejecting a SUBSCRIBE refresh does not roll back an independently accepted
 registration-flow replacement.
 
-The Redis phone owner optionally negotiates `sip.blf-notify-acceptance.v1`.
+The sipbridge process that owns the subscription can negotiate
+`sip.blf-notify-acceptance.v1` in both Memory and Redis modes.
 A versioned active dialog-package NOTIFY uses `Command.blf_notify` with
 generic command sequence zero. It carries the exact subscription generation,
 accepted SUBSCRIBE revision, and dialog-info version. Ownership, current

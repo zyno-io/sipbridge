@@ -118,7 +118,7 @@ func NewServer(cfg Config) (*Server, error) {
 		}
 		for _, capability := range cfg.Capabilities {
 			if capability != LocalChallengeCapability && capability != ReinviteAckCapability && capability != SubscriptionResetCapability &&
-				(capability != BlfNotifyAcceptanceCapability || cfg.StateBackend != pb.SessionHelloAck_REDIS) {
+				capability != BlfNotifyAcceptanceCapability {
 				return nil, errors.New("only optional capabilities may be configured for serving")
 			}
 		}

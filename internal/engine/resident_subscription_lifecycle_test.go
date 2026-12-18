@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -28,6 +29,14 @@ func TestResidentSubscriptionExpiryAndTerminalEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.budget = c.subscriptionBudget
+	grantCtx, cancel := context.WithCancel(ctx)
+	t.Cleanup(cancel)
+	work := &pb.BlfNotify{Version: 1, SubscriptionRevision: 1, Notify: &pb.DialogRequest{Method: "NOTIFY", Body: []byte("idle")}}
+	if err := e.queueResidentBlfLocked(c, work, [32]byte{}); err != nil {
+		t.Fatal(err)
+	}
+	pending := c.pendingBlf
+	pending.cancel = cancel
 	c.mu.Unlock()
 	e.mu.Lock()
 	e.contexts[c.snapshot.Context.Id] = c
@@ -53,9 +62,19 @@ func TestResidentSubscriptionExpiryAndTerminalEvents(t *testing.T) {
 		c.mu.Unlock()
 		t.Fatal("expiry transition failed")
 	}
+	if c.pendingBlf != nil || c.blf != (residentBlfReceipt{}) || pending.work != nil || pending.cancel != nil || pending.charged != 0 || grantCtx.Err() != context.Canceled {
+		c.mu.Unlock()
+		t.Fatal("expiry retained pending BLF data or its outstanding grant")
+	}
 	c.subscription.TerminalMS = time.Now().Add(-time.Second).UnixMilli()
 	terminal := c.subscription.TerminalMS
 	c.mu.Unlock()
+	e.mu.Lock()
+	queueDeadline := e.deadlines.byKey[residentDeadlineKey{kind: residentBlfQueueDeadline, contextID: c.snapshot.Context.Id}]
+	e.mu.Unlock()
+	if queueDeadline != nil {
+		t.Fatal("expiry retained a BLF queue deadline")
+	}
 	fire(terminal, pb.DialogEvent_ENDED)
 	c.mu.Lock()
 	ended := c.snapshot.Ended

@@ -140,6 +140,9 @@ func (e *ResidentMemory) locateResidentParsed(ctx context.Context, wire []byte, 
 }
 
 func (e *ResidentMemory) fireResidentDeadline(item residentDeadline) {
+	if e.fireResidentBlfQueueDeadline(item) {
+		return
+	}
 	if e.fireResidentRefusalDeadline(item) || e.fireResidentDecisionDeadline(item) || e.fireResidentOutputDeadline(item) || e.fireResidentEventDeadline(item) || e.fireResidentSubscriptionDeadline(item) || e.fireResidentTransactionRetirement(item) || e.fireResidentOwnerCleanup(item) {
 		return
 	}
@@ -406,6 +409,9 @@ func (e *ResidentMemory) fireResidentDeadline(item residentDeadline) {
 			timeoutEvent.message.Snapshot.Revision = c.snapshot.Revision
 			e.scheduleResidentContextRetirementLocked(c)
 			e.scheduleResidentEventsLocked(c, []*residentEvent{timeoutEvent})
+		}
+		if failure != "" && next.Family == portable.NonInviteClient {
+			e.settleResidentBlfLocked(c, tx, 0)
 		}
 		if failure != "" && (next.Family == portable.NonInviteClient || timeoutInitialInvite || timeoutReinvite) && tx.command != nil {
 			finishResidentCommandMessageLocked(c, tx.command, pb.OperationResult_COMPLETED, 0, failure, next.Origin, portable.Message{})

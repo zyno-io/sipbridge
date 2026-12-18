@@ -102,7 +102,10 @@ type residentContext struct {
 	commandOperation      string
 	commandFingerprint    [32]byte
 
-	subscriptionGeneration uint64
+	subscriptionGeneration  uint64
+	blfSubscriptionRevision uint64
+	blf                     residentBlfReceipt
+	pendingBlf              *residentPendingBlf
 }
 
 type residentAdmission struct {
@@ -130,6 +133,8 @@ type residentTransaction struct {
 	retired                 bool
 	reliableRegisterWritten bool
 	finalSubscriptionNotify bool
+	blfVersion              uint64
+	blfRevision             uint64
 	inviteWritten           bool
 	wireHash                [32]byte
 	command                 *residentCommand

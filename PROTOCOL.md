@@ -898,6 +898,36 @@ matching subscription. Unsupported event packages/routes fail explicitly.
 Rejecting a SUBSCRIBE refresh does not roll back an independently accepted
 registration-flow replacement.
 
+The sipbridge process that owns the subscription can negotiate
+`sip.blf-notify-acceptance.v2` in both Memory and Redis modes. The version
+identifies the acceptance receipt and failure callback together.
+A versioned active dialog-package NOTIFY uses `Command.blf_notify` with
+generic command sequence zero. It carries the exact subscription generation,
+accepted SUBSCRIBE revision, dialog-info version and full snapshot. Acceptance
+ends the controller's send operation. If a preceding NOTIFY is in flight, the
+owner keeps one pending snapshot. A newer accepted version replaces the pending
+snapshot without consuming CSeq. Once the active transaction settles, sipbridge
+requests a fresh bounded writer grant for the pending revision and generation.
+Only then does native output allocate the next SIP CSeq.
+
+Exact replay of the current accepted version returns acceptance without another
+SIP write. A conflicting payload at that version is refused. Older updates are
+superseded. Required SUBSCRIBE NOTIFYs advance the same watermark.
+Refresh, expiry, flow loss and writer reset discard obsolete work.
+
+Sipbridge reports delivery failure once for the current accepted full-state
+version on a live subscription. Final non-2xx replies, native timeout, queue
+expiry, writer grant failure and processor loss can make accepted work fail.
+A 481 that ends the subscription uses ordinary retirement. The bounded
+acknowledged `Envelope.blf_notify_failure` callback identifies the exact context,
+generation, subscription revision and version. The owner may deliver that
+notification to a ready controller for the same presence generation when the
+original processor is unavailable. The callback uses the resident lifecycle
+retry mechanism and leaves the Redis call and lifecycle schema intact. It
+requests a fresh render. A handoff marked as failure repair does not emit another
+failure notification. Success, supersession and terminal subscription cleanup
+release the reserved notification without sending it.
+
 #### Presence store reset
 
 The optional `sip.subscription-reset.v1` capability lets the controller reset

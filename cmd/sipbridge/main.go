@@ -208,7 +208,7 @@ func run() (runErr error) {
 	}
 	var stateNative nativeRuntime
 	var ingress *engine.Ingress
-	capabilities := []string{control.ReinviteAckCapability, control.SubscriptionResetCapability}
+	capabilities := []string{control.ReinviteAckCapability, control.SubscriptionResetCapability, control.BlfNotifyAcceptanceCapability}
 	stateBackend := pb.SessionHelloAck_MEMORY
 	if stateConfig.Backend == redisBackend {
 		stateBackend = pb.SessionHelloAck_REDIS

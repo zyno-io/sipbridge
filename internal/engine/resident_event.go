@@ -9,24 +9,26 @@ import (
 	"github.com/emiago/sipgo/sip/portable"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
+	"sipbridge/internal/control"
 	pb "sipbridge/internal/controlpb"
 )
 
 // A lifecycle event is bounded delivery debt for one already-committed native
 // transition. Fresh request presentation never enters this record or scheduler.
 type residentEvent struct {
-	id        string
-	context   *residentContext
-	message   *pb.DialogEvent
-	native    portable.Message
-	selectors []string
-	deadline  time.Time
-	next      time.Time
-	backoff   time.Duration
-	bytes     int64
-	budget    *residentBudget
-	borrowed  int64
-	inFlight  bool
+	id         string
+	context    *residentContext
+	message    *pb.DialogEvent
+	blfFailure *pb.BlfNotifyFailure
+	native     portable.Message
+	selectors  []string
+	deadline   time.Time
+	next       time.Time
+	backoff    time.Duration
+	bytes      int64
+	budget     *residentBudget
+	borrowed   int64
+	inFlight   bool
 }
 
 // Retain wire metadata only; reconstruct the public message at delivery.
@@ -143,7 +145,20 @@ func (e *ResidentMemory) deliverResidentEvent(parent context.Context, event *res
 	ctx, cancel := context.WithDeadline(parent, deadline)
 	accepted := false
 	peer, err := e.control.Peer(application)
-	public := &pb.DialogEvent{Kind: event.message.Kind, Snapshot: event.message.Snapshot, OperationId: event.message.OperationId, Error: event.message.Error}
+	public := &pb.DialogEvent{Kind: event.message.Kind, Snapshot: event.message.Snapshot, OperationId: event.message.OperationId,
+		Error: event.message.Error}
+	if failure := event.blfFailure; failure != nil && (err != nil || !peer.HasCapability(control.BlfNotifyAcceptanceCapability) ||
+		peer.ApplicationLease().GetTerm() != public.Snapshot.ApplicationLeaseTerm) {
+		// Repair only schedules a fresh render. A live writer can therefore
+		// receive failure debt left by a departed subscription processor.
+		err = errors.New("BLF failure receiver unavailable")
+		for _, candidate := range e.control.SubscriptionAdmissionPeers(failure.Generation) {
+			if candidate.HasCapability(control.BlfNotifyAcceptanceCapability) {
+				peer, err = candidate, nil
+				break
+			}
+		}
+	}
 	if err == nil && !event.native.IsZero() {
 		public.Message, err = projectNativeMessage(event.native, false)
 		if err == nil {
@@ -158,7 +173,13 @@ func (e *ResidentMemory) deliverResidentEvent(parent context.Context, event *res
 		accepted = true
 	} else if err == nil {
 		e.callbackMetrics.callback("event", callbackFresh, callbackAttempt)
-		reply, callErr := peer.Call(ctx, &pb.Envelope{CorrelationId: event.id, RemainingBudgetMs: uint32(max(1, time.Until(deadline).Milliseconds())), Payload: &pb.Envelope_DialogEvent{DialogEvent: public}})
+		envelope := &pb.Envelope{CorrelationId: event.id, RemainingBudgetMs: uint32(max(1, time.Until(deadline).Milliseconds()))}
+		if event.blfFailure != nil {
+			envelope.Payload = &pb.Envelope_BlfNotifyFailure{BlfNotifyFailure: event.blfFailure}
+		} else {
+			envelope.Payload = &pb.Envelope_DialogEvent{DialogEvent: public}
+		}
+		reply, callErr := peer.Call(ctx, envelope)
 		if callErr == nil {
 			result := reply.GetResult()
 			accepted = result != nil && result.Error == "" && (result.Certainty == pb.OperationResult_ACCEPTED || result.Certainty == pb.OperationResult_COMPLETED)
@@ -191,10 +212,13 @@ func (e *ResidentMemory) deliverResidentEvent(parent context.Context, event *res
 }
 
 func (e *ResidentMemory) releaseResidentEventLocked(c *residentContext, event *residentEvent) {
-	if c.events[event.id] != event {
+	if event == nil || c.events[event.id] != event {
 		return
 	}
 	delete(c.events, event.id)
+	if c.blf.failure == event {
+		c.blf.failure = nil
+	}
 	if event.budget != nil {
 		if event.budget.provisional == event {
 			event.budget.provisional = nil

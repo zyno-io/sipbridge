@@ -42,26 +42,24 @@ type residentOutputGroup struct {
 // A decision can stage its response and required NOTIFY together. All native
 // validation and all budget charges succeed before any output becomes visible.
 func (e *ResidentMemory) stageResidentOutputGroupsLocked(c *residentContext, groups []residentOutputGroup, operation string, deadline time.Time, publishAuthority ...func() error) ([]*pb.FlowWrite, error) {
-	if e.phoneDomain {
-		for _, group := range groups {
-			if group.capability != nil {
-				var writes []*pb.FlowWrite
-				err := group.capability.Guard(group.application, group.term, func(until time.Time) error {
-					publish := func() error {
-						if !time.Now().Before(until) {
-							return control.ErrApplicationLeaseFenced
-						}
-						if len(publishAuthority) > 0 {
-							return publishAuthority[0]()
-						}
-						return nil
+	for _, group := range groups {
+		if group.capability != nil && (e.phoneDomain || (group.tx != nil && group.tx.blfVersion != 0)) {
+			var writes []*pb.FlowWrite
+			err := group.capability.Guard(group.application, group.term, func(until time.Time) error {
+				publish := func() error {
+					if !time.Now().Before(until) {
+						return control.ErrApplicationLeaseFenced
 					}
-					var err error
-					writes, err = e.stageResidentOutputGroupsUnfencedLocked(c, groups, operation, deadline, publish)
-					return err
-				})
-				return writes, err
-			}
+					if len(publishAuthority) > 0 {
+						return publishAuthority[0]()
+					}
+					return nil
+				}
+				var err error
+				writes, err = e.stageResidentOutputGroupsUnfencedLocked(c, groups, operation, deadline, publish)
+				return err
+			})
+			return writes, err
 		}
 	}
 	return e.stageResidentOutputGroupsUnfencedLocked(c, groups, operation, deadline, publishAuthority...)
@@ -187,7 +185,7 @@ func (e *ResidentMemory) stageResidentOutputGroupsUnfencedLocked(c *residentCont
 			}
 			output.attribution = selected.attribution
 			output.transaction, output.operation, output.command = selected.native.Key, operation, selected.command
-			if e.phoneDomain && class == pb.EffectAuthorization_APPLICATION {
+			if (e.phoneDomain || selected.blfVersion != 0) && class == pb.EffectAuthorization_APPLICATION {
 				output.applicationCapability = group.capability
 			}
 			output.replay = effect.Replay
@@ -313,9 +311,25 @@ func (e *ResidentMemory) reserveResidentOutputLocked(c *residentContext, write *
 	if !proto.Equal(c.snapshot.GetContext().GetState(), write.Effect.Context.State) {
 		return nil, errors.New("output context changed")
 	}
-	if e.phoneDomain && output.state == residentOutputAuthorized && output.write.Permit.Authorization.AuthorityClass == pb.EffectAuthorization_APPLICATION {
+	applicationOutput := output.state == residentOutputAuthorized && output.write.Permit.Authorization.AuthorityClass == pb.EffectAuthorization_APPLICATION
+	if applicationOutput && (e.phoneDomain || output.applicationCapability != nil) {
 		var reserved *CommittedWrite
 		err := output.applicationCapability.Guard(c.snapshot.Application, output.write.Permit.Authorization.ApplicationLeaseTerm, func(until time.Time) error {
+			if !e.phoneDomain {
+				e.mu.Lock()
+				lease := e.leases[residentControllerKey(c.snapshot.Application)]
+				live := lease != nil && lease.term == output.write.Permit.Authorization.ApplicationLeaseTerm && time.Now().Before(lease.expires)
+				e.mu.Unlock()
+				if !live {
+					return control.ErrApplicationLeaseFenced
+				}
+			}
+			if tx := c.transactions[output.transaction]; tx != nil && tx.blfVersion != 0 &&
+				(c.snapshot.Ended || c.subscription == nil || c.subscription.Terminating ||
+					c.subscription.ExpiresMS <= time.Now().UnixMilli() || c.subscriptionGeneration < e.subscriptionGeneration.Load() ||
+					tx.blfRevision != c.blfSubscriptionRevision) {
+				return errors.New("BLF output authority changed")
+			}
 			if !proto.Equal(output.expectedDelivery, c.snapshot.Delivery) {
 				return errors.New("application output authority changed")
 			}
@@ -332,10 +346,10 @@ func (e *ResidentMemory) reserveResidentOutputLocked(c *residentContext, write *
 		})
 		return reserved, err
 	}
-	if output.state == residentOutputAuthorized && output.write.Permit.Authorization.AuthorityClass == pb.EffectAuthorization_APPLICATION {
+	if applicationOutput {
 		e.mu.Lock()
 		lease := e.leases[residentControllerKey(c.snapshot.Application)]
-		valid := e.phoneDomain || lease != nil && lease.term == output.write.Permit.Authorization.ApplicationLeaseTerm && time.Now().Before(lease.expires)
+		valid := lease != nil && lease.term == output.write.Permit.Authorization.ApplicationLeaseTerm && time.Now().Before(lease.expires)
 		e.mu.Unlock()
 		if !valid || !proto.Equal(output.expectedDelivery, c.snapshot.Delivery) {
 			return nil, errors.New("application output authority changed")
@@ -402,6 +416,7 @@ func (e *ResidentMemory) Complete(ctx context.Context, write *pb.FlowWrite, resu
 		}
 	}
 	if err == nil {
+		e.kickResidentBlfLocked(c)
 		e.finishResidentOwnerCleanupLocked(c)
 	}
 	c.mu.Unlock()

@@ -560,6 +560,9 @@ func (e *ResidentMemory) commandResidentExistingClient(ctx context.Context, peer
 	}
 	e.commitResidentClientGrowth(c, growth, growthOwned)
 	if sub != nil {
+		if sub.Terminating || sub.Final {
+			e.retireResidentBlfLocked(c)
+		}
 		c.subscription = sub
 	} else {
 		c.dialogs[c.selectedDialog].native = nextDialog

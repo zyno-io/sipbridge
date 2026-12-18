@@ -87,6 +87,7 @@ func (e *ResidentMemory) retireResidentTransactionLocked(c *residentContext, tx 
 // Called with c.mu after a compact proof is released or terminal transaction is
 // retired. Unknown outcomes remain present and fence retirement.
 func (e *ResidentMemory) afterResidentOutputReleaseLocked(c *residentContext) {
+	e.kickResidentBlfLocked(c)
 	if c.snapshot == nil || c.receiptPins > 0 || len(c.outputs) != 0 || len(c.events) != 0 || c.requiredNotifyBudget != nil {
 		return
 	}

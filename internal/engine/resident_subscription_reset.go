@@ -84,6 +84,7 @@ func (e *ResidentMemory) resetResidentSubscriptionLocked(c *residentContext, gen
 		!e.residentContextCurrentLocked(c, c.snapshot.Context) {
 		return nil, nil
 	}
+	e.retireResidentBlfLocked(c)
 	if c.flow == nil || (c.flow.Transport != "udp" && e.cfg.LiveFlow != nil && !e.cfg.LiveFlow(c.flow)) {
 		e.endResidentSubscriptionFlowLocked(c)
 		return nil, nil

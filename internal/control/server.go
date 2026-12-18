@@ -25,6 +25,7 @@ const ServingMinor = 1
 const MaxEnvelope = 1024 * 1024
 const LocalChallengeCapability = "sip.local-challenge.v1"
 const SubscriptionResetCapability = "sip.subscription-reset.v1"
+const BlfNotifyAcceptanceCapability = "sip.blf-notify-acceptance.v2"
 
 var reference = regexp.MustCompile(`^[A-Za-z0-9_.:@+\-]{1,96}$`)
 
@@ -116,7 +117,8 @@ func NewServer(cfg Config) (*Server, error) {
 			baseline = append(baseline, DialogSocketCapability, DialogSocketResumeCapability, ControlAttachmentCapability)
 		}
 		for _, capability := range cfg.Capabilities {
-			if capability != LocalChallengeCapability && capability != ReinviteAckCapability && capability != SubscriptionResetCapability {
+			if capability != LocalChallengeCapability && capability != ReinviteAckCapability && capability != SubscriptionResetCapability &&
+				capability != BlfNotifyAcceptanceCapability {
 				return nil, errors.New("only optional capabilities may be configured for serving")
 			}
 		}
@@ -823,6 +825,12 @@ func (p *session) handle(e *pb.Envelope) bool {
 		if reset := e.GetSubscriptionReset(); reset != nil && (!resetEnabled || reset.Generation == 0 || e.RemainingBudgetMs == 0) {
 			return false
 		}
+		if e.GetCommand().GetBlfNotify() != nil && !slices.Contains(p.capabilities, BlfNotifyAcceptanceCapability) {
+			return false
+		}
+		if e.GetBlfNotifyReady() != nil || e.GetBlfNotifyFailure() != nil || (e.GetBlfNotifyGrant() != nil && !slices.Contains(p.capabilities, BlfNotifyAcceptanceCapability)) {
+			return false
+		}
 		if direct && (e.GetIngest() != nil || e.GetRouteResult() != nil || e.GetRequest() != nil) {
 			return false
 		}
@@ -848,7 +856,7 @@ func (p *session) handle(e *pb.Envelope) bool {
 		if ingest := e.GetIngest(); ingest != nil && (ingest.Admission == pb.OwnerIngest_TLS_DIALOG_CONTINUITY || ingest.Admission == pb.OwnerIngest_TLS_TRANSACTION_CONTINUITY) && !slices.Contains(p.capabilities, DialogContinuityCapability) {
 			return false
 		}
-		if e.GetResult() != nil || e.GetDelivery() != nil || e.GetRouteResult() != nil || e.GetFlowAdoptionResult() != nil || e.GetSendPermit() != nil || e.GetCredentialResult() != nil || e.GetApplicationStatus() != nil {
+		if e.GetResult() != nil || e.GetDelivery() != nil || e.GetRouteResult() != nil || e.GetFlowAdoptionResult() != nil || e.GetSendPermit() != nil || e.GetCredentialResult() != nil || e.GetApplicationStatus() != nil || e.GetBlfNotifyGrant() != nil {
 			p.mu.Lock()
 			waiter := p.pending[e.CorrelationId]
 			_, expired := p.expired[e.CorrelationId]

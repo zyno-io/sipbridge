@@ -259,10 +259,10 @@ func TestRedisStandaloneTransactions(t *testing.T) {
 			response = portable.RestoreMessage(response.WireBytes(), "tls", "192.0.2.12:5060", "")
 			wrong := proto.Clone(f.in.Flow).(*pb.FlowRef)
 			wrong.ConnectionId = "replacement"
-			if _, err = receiveRedisStandaloneResponse(f.ctx, f.store, wrong, response, f.in.ExecutorTimer, time.Now().Add(time.Second)); !errors.Is(err, rediscore.ErrConflict) {
+			if _, err = receiveRedisStandaloneResponse(f.ctx, f.store, wrong, response, f.in.ExecutorTimer, time.Now().Add(time.Second), nil); !errors.Is(err, rediscore.ErrConflict) {
 				t.Fatal("wrong flow accepted", err)
 			}
-			if handled, e := receiveRedisStandaloneResponse(f.ctx, f.store, f.in.Flow, response, f.in.ExecutorTimer, time.Now().Add(time.Second)); e != nil || !handled {
+			if handled, e := receiveRedisStandaloneResponse(f.ctx, f.store, f.in.Flow, response, f.in.ExecutorTimer, time.Now().Add(time.Second), nil); e != nil || !handled {
 				t.Fatal("final", e)
 			}
 			s = f.selected(t)
@@ -270,7 +270,7 @@ func TestRedisStandaloneTransactions(t *testing.T) {
 				t.Fatal("final did not complete native transaction")
 			}
 			revision := s.selected.View.Revision
-			if _, err = receiveRedisStandaloneResponse(f.ctx, f.store, f.in.Flow, response, f.in.ExecutorTimer, time.Now().Add(time.Second)); err != nil {
+			if _, err = receiveRedisStandaloneResponse(f.ctx, f.store, f.in.Flow, response, f.in.ExecutorTimer, time.Now().Add(time.Second), nil); err != nil {
 				t.Fatal(err)
 			}
 			if f.selected(t).selected.View.Revision != revision {
@@ -426,7 +426,7 @@ func TestRedisStandaloneLateWriteAndTimerK(t *testing.T) {
 		t.Fatal(err)
 	}
 	response = portable.RestoreMessage(response.WireBytes(), "udp", "192.0.2.12:5060", "")
-	if handled, e := receiveRedisStandaloneResponse(f.ctx, f.store, f.in.Flow, response, f.in.ExecutorTimer, time.Now().Add(time.Second)); e != nil || !handled {
+	if handled, e := receiveRedisStandaloneResponse(f.ctx, f.store, f.in.Flow, response, f.in.ExecutorTimer, time.Now().Add(time.Second), nil); e != nil || !handled {
 		t.Fatal("late final", e)
 	}
 	s = f.selected(t)

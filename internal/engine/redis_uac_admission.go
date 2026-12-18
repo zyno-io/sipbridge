@@ -131,7 +131,7 @@ func admitRedisUACStart(ctx context.Context, store *rediscore.Store, in redisUAC
 		return nil, err
 	}
 	metadata := &nativepb.Procedure{Flow: proto.Clone(in.Flow).(*pb.FlowRef), Application: proto.Clone(in.Application).(*pb.ProcessRef), Policy: proto.Clone(cmd.Admission).(*pb.CommandAdmission), DeadlineMs: until.UnixMilli(), CommandResult: resultField, CreditContribution: in.Credit, Outputs: []string{outputField}, Emissions: 1}
-	if !standalone && open.Network != nil && open.Network.Credential != nil {
+	if open.Network != nil && open.Network.Credential != nil {
 		metadata.Credential = proto.Clone(open.Network.Credential).(*pb.CredentialRef)
 	}
 	procedureData, err := encodeNativeProcedure(tx, nativeProcedureRefs{Origin: originField}, metadata)

@@ -13,7 +13,7 @@ import (
 	"sipbridge/internal/selectedmessage"
 )
 
-func receiveRedisStandaloneResponse(ctx context.Context, store *rediscore.Store, flow *pb.FlowRef, message portable.Message, executor rediscore.TimerAssignment, deadline time.Time) (bool, error) {
+func receiveRedisStandaloneResponse(ctx context.Context, store *rediscore.Store, flow *pb.FlowRef, message portable.Message, executor rediscore.TimerAssignment, deadline time.Time, engine *redisNative) (bool, error) {
 	facts, err := message.Facts()
 	if err != nil {
 		return false, err
@@ -64,6 +64,33 @@ func receiveRedisStandaloneResponse(ctx context.Context, store *rediscore.Store,
 	if tx.Phase == portable.Completed || tx.Phase == portable.Terminated {
 		return true, nil
 	}
+	if engine != nil && (facts.Status == 401 || facts.Status == 407) {
+		if s.procedure.Metadata.DigestHandled {
+			return true, nil
+		}
+		lookupUntil := minTime(minTime(deadline, time.Now().Add(2*time.Second)), time.UnixMilli(s.procedure.Metadata.DeadlineMs))
+		digest, prepareErr := engine.prepareStandaloneDigest(s, tx, message, lookupUntil)
+		if prepareErr != nil {
+			return true, prepareErr
+		}
+		if digest != nil {
+			reserve := min(100*time.Millisecond, time.Until(lookupUntil)/8)
+			closed, closeErr := waitStandaloneWriteClosure(ctx, store, s, lookupUntil.Add(-reserve))
+			if closeErr != nil {
+				return true, closeErr
+			}
+			if closed {
+				if !s.procedure.Metadata.OutputConsumed {
+					// Reselect the revision that consumed the physical proof.
+					return true, rediscore.ErrConflict
+				}
+				if claimErr := claimStandaloneDigest(ctx, store, s, flow, tx, *digest, executor, lookupUntil); claimErr != nil {
+					return true, claimErr
+				}
+				return true, engine.retryStandaloneDigest(ctx, store, s, *digest, lookupUntil, executor)
+			}
+		}
+	}
 	timers, err := redisTransactionTimers(s.names.id, effects)
 	if err != nil {
 		return true, err
@@ -93,6 +120,10 @@ func receiveRedisStandaloneResponse(ctx context.Context, store *rediscore.Store,
 		s.result.Certainty = pb.OperationResult_COMPLETED
 		s.result.Error = ""
 		s.result.SipStatus = uint32(facts.Status)
+		if engine == nil && s.procedure.Metadata.DigestHandled && (facts.Status == 401 || facts.Status == 407) {
+			s.result.Error = "SIP setup authentication unavailable"
+			s.result.SipStatus = 0
+		}
 		s.result.Request = s.names.origin
 		s.result.Response = s.names.response
 		data, e := encodeNativeResult(s.result)

@@ -23,7 +23,7 @@ type residentPendingBlf struct {
 	token   uint64
 }
 
-func (e *ResidentMemory) queueResidentBlfLocked(c *residentContext, work *pb.BlfNotify, fingerprint [32]byte) error {
+func (e *ResidentMemory) queueResidentBlfLocked(c *residentContext, work *pb.BlfNotify) error {
 	size := proto.Size(work)
 	if size > stateWireLimit {
 		return state.ErrCapacity
@@ -49,10 +49,6 @@ func (e *ResidentMemory) queueResidentBlfLocked(c *residentContext, work *pb.Blf
 		e.wakeDeadline()
 	}
 	c.pendingBlf = pending
-	c.blf = residentBlfReceipt{
-		version: work.Version, revision: work.SubscriptionRevision, fingerprint: fingerprint,
-		settleByMS: uint64(pending.expires.UnixMilli()),
-	}
 	return nil
 }
 
@@ -72,13 +68,11 @@ func (e *ResidentMemory) discardResidentBlfLocked(c *residentContext) {
 	_ = e.accountResidentLocked(c, -pending.charged, 0)
 	pending.work = nil
 	pending.charged = 0
-	c.blf.settled = true
-	c.blf.status = 0
 }
 
 func (e *ResidentMemory) retireResidentBlfLocked(c *residentContext) {
 	e.discardResidentBlfLocked(c)
-	c.blf = residentBlfReceipt{}
+	e.replaceResidentBlfReceiptLocked(c, residentBlfReceipt{})
 }
 
 func (e *ResidentMemory) fireResidentBlfQueueDeadline(item residentDeadline) bool {
@@ -92,6 +86,7 @@ func (e *ResidentMemory) fireResidentBlfQueueDeadline(item residentDeadline) boo
 		c.mu.Lock()
 		if pending := c.pendingBlf; pending != nil && pending.token == item.generation && !time.Now().Before(pending.expires) {
 			e.discardResidentBlfLocked(c)
+			e.reportResidentBlfFailureLocked(c)
 		}
 		c.mu.Unlock()
 	}
@@ -111,6 +106,7 @@ func (e *ResidentMemory) kickResidentBlfLocked(c *residentContext) {
 	}
 	if c.ownerLost || !now.Before(pending.expires) || pending.work.SubscriptionRevision != c.blfSubscriptionRevision {
 		e.discardResidentBlfLocked(c)
+		e.reportResidentBlfFailureLocked(c)
 		return
 	}
 	if pending.cancel != nil || residentNotifyPending(c) || c.subscription.Pending != "" {
@@ -151,13 +147,17 @@ func (e *ResidentMemory) dispatchQueuedResidentBlf(ctx context.Context, c *resid
 	if grant == nil || ctx.Err() != nil || !sameProcess(c.snapshot.Application, owner) ||
 		ready.Generation != work.Generation || ready.SubscriptionRevision != work.SubscriptionRevision {
 		e.discardResidentBlfLocked(c)
+		e.reportResidentBlfFailureLocked(c)
 		return
 	}
 	// Release the slot's charge before the actual SIP procedure reserves its
-	// own bytes and output proofs. A refusal leaves the retained receipt failed.
+	// own bytes and output proofs. A refusal triggers the reserved failure notice.
 	deadline, _ := ctx.Deadline()
 	e.discardResidentBlfLocked(c)
-	_, _ = e.admitResidentBlfLocked(c, peer, &pb.Command{
+	result, err := e.admitResidentBlfLocked(c, peer, &pb.Command{
 		Context: ready.Context, Admission: grant, Action: &pb.Command_BlfNotify{BlfNotify: work},
 	}, deadline, true)
+	if err != nil || result.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_ACCEPTED {
+		e.reportResidentBlfFailureLocked(c)
+	}
 }

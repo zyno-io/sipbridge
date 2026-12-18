@@ -1176,6 +1176,10 @@ export const SIPBRIDGE_JSON_MESSAGES: Record<string, JsonMessage> = {
             notify: {
                 kind: 'message',
                 message: '.sipbridge.control.v1.DialogRequest'
+            },
+            failureRepair: {
+                kind: 'boolean',
+                alias: 'failure_repair'
             }
         },
         oneofs: []
@@ -1209,14 +1213,10 @@ export const SIPBRIDGE_JSON_MESSAGES: Record<string, JsonMessage> = {
         fields: {
             disposition: {
                 kind: 'enum',
-                values: ['UNSPECIFIED', 'PENDING', 'BUSY', 'SETTLED', 'SUPERSEDED', 'GONE']
+                values: ['UNSPECIFIED', 'ACCEPTED', 'BUSY', 'SUPERSEDED', 'GONE']
             },
             version: {
                 kind: 'uint64'
-            },
-            settleByMs: {
-                kind: 'uint64',
-                alias: 'settle_by_ms'
             }
         },
         oneofs: []
@@ -1572,7 +1572,17 @@ export const SIPBRIDGE_JSON_MESSAGES: Record<string, JsonMessage> = {
         fields: {
             kind: {
                 kind: 'enum',
-                values: ['UNSPECIFIED', 'PROVISIONAL', 'ANSWERED', 'ACKNOWLEDGED', 'CANCELLED', 'ENDED', 'FAILED', 'SUBSCRIPTION_EXPIRED']
+                values: [
+                    'UNSPECIFIED',
+                    'PROVISIONAL',
+                    'ANSWERED',
+                    'ACKNOWLEDGED',
+                    'CANCELLED',
+                    'ENDED',
+                    'FAILED',
+                    'SUBSCRIPTION_EXPIRED',
+                    'BLF_NOTIFY_FAILED'
+                ]
             },
             snapshot: {
                 kind: 'message',
@@ -1592,6 +1602,26 @@ export const SIPBRIDGE_JSON_MESSAGES: Record<string, JsonMessage> = {
             inviteCseq: {
                 kind: 'uint32',
                 alias: 'invite_cseq'
+            },
+            blfFailure: {
+                kind: 'message',
+                message: '.sipbridge.control.v1.BlfNotifyFailure',
+                alias: 'blf_failure'
+            }
+        },
+        oneofs: []
+    },
+    '.sipbridge.control.v1.BlfNotifyFailure': {
+        fields: {
+            version: {
+                kind: 'uint64'
+            },
+            generation: {
+                kind: 'uint64'
+            },
+            subscriptionRevision: {
+                kind: 'uint64',
+                alias: 'subscription_revision'
             }
         },
         oneofs: []

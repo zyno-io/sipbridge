@@ -32,9 +32,14 @@ func TestResidentSubscriptionExpiryAndTerminalEvents(t *testing.T) {
 	grantCtx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)
 	work := &pb.BlfNotify{Version: 1, SubscriptionRevision: 1, Notify: &pb.DialogRequest{Method: "NOTIFY", Body: []byte("idle")}}
-	if err := e.queueResidentBlfLocked(c, work, [32]byte{}); err != nil {
+	if err := e.queueResidentBlfLocked(c, work); err != nil {
 		t.Fatal(err)
 	}
+	failure, err := e.stageResidentEventLocked(c, pb.DialogEvent_BLF_NOTIFY_FAILED, nil, "", time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.blf = residentBlfReceipt{version: work.Version, failure: failure}
 	pending := c.pendingBlf
 	pending.cancel = cancel
 	c.mu.Unlock()
@@ -62,7 +67,7 @@ func TestResidentSubscriptionExpiryAndTerminalEvents(t *testing.T) {
 		c.mu.Unlock()
 		t.Fatal("expiry transition failed")
 	}
-	if c.pendingBlf != nil || c.blf != (residentBlfReceipt{}) || pending.work != nil || pending.cancel != nil || pending.charged != 0 || grantCtx.Err() != context.Canceled {
+	if c.pendingBlf != nil || c.blf != (residentBlfReceipt{}) || pending.work != nil || pending.cancel != nil || pending.charged != 0 || grantCtx.Err() != context.Canceled || c.events[failure.id] != nil {
 		c.mu.Unlock()
 		t.Fatal("expiry retained pending BLF data or its outstanding grant")
 	}

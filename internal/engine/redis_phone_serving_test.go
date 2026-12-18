@@ -535,8 +535,8 @@ func TestRedisServingPhoneBlfReplacesPendingSnapshotsAndDiscardsOnExpiry(t *test
 			}}}})
 	}
 	accepted := send(2, "early")
-	if accepted.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING || accepted.GetBlfNotify().GetSettleByMs() < uint64(time.Now().Add(20*time.Second).UnixMilli()) {
-		t.Fatal("native acceptance or settlement deadline missing", accepted)
+	if accepted.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_ACCEPTED {
+		t.Fatal("native acceptance missing", accepted)
 	}
 	var early phoneTestWrite
 	select {
@@ -544,16 +544,16 @@ func TestRedisServingPhoneBlfReplacesPendingSnapshotsAndDiscardsOnExpiry(t *test
 	case <-f.ctx.Done():
 		t.Fatal("early NOTIFY missing")
 	}
-	if replay := send(2, "early"); replay.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
+	if replay := send(2, "early"); replay.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_ACCEPTED {
 		t.Fatal("exact replay did not return the original receipt", replay)
 	}
-	if queued := send(3, "intermediate"); queued.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
+	if queued := send(3, "intermediate"); queued.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_ACCEPTED {
 		t.Fatal("new state was not queued while the earlier NOTIFY was pending", queued)
 	}
-	if replacement := send(4, "idle"); replacement.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
+	if replacement := send(4, "idle"); replacement.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_ACCEPTED {
 		t.Fatal("latest state did not replace the queue", replacement)
 	}
-	if stale := send(3, ""); stale.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_SUPERSEDED {
+	if stale := send(3, "intermediate"); stale.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_SUPERSEDED {
 		t.Fatal("replaced state retained a live receipt", stale)
 	}
 	select {
@@ -572,10 +572,45 @@ func TestRedisServingPhoneBlfReplacesPendingSnapshotsAndDiscardsOnExpiry(t *test
 	case <-f.ctx.Done():
 		t.Fatal("idle NOTIFY missing")
 	}
-	if queued := send(5, "discard-me"); queued.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_PENDING {
-		t.Fatal("expiry fixture did not queue an update", queued)
+	if queued := send(5, "grant-refused"); queued.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_ACCEPTED {
+		t.Fatal("failure fixture did not queue an update", queued)
 	}
 	complete(idle)
+	refused := readGrantRequest()
+	writeControllerEnvelope(t, f.ctx, ws, &pb.Envelope{SessionId: session, CorrelationId: refused.CorrelationId,
+		Payload: &pb.Envelope_BlfNotifyGrant{BlfNotifyGrant: &pb.BlfNotifyGrant{}}})
+	for {
+		envelope := readControllerEnvelope(t, f.ctx, ws)
+		if ping := envelope.GetPing(); ping != nil {
+			writeControllerEnvelope(t, f.ctx, ws, &pb.Envelope{SessionId: session, CorrelationId: envelope.CorrelationId, Payload: &pb.Envelope_Pong{Pong: ping}})
+			continue
+		}
+		event := envelope.GetDialogEvent()
+		failure := event.GetBlfFailure()
+		if event.GetKind() != pb.DialogEvent_BLF_NOTIFY_FAILED || failure.GetVersion() != 5 || failure.GetGeneration() != 1 ||
+			failure.GetSubscriptionRevision() != initial.Snapshot.Revision {
+			t.Fatal("expected a versioned failure for the refused grant", envelope)
+		}
+		writeControllerEnvelope(t, f.ctx, ws, &pb.Envelope{SessionId: session, CorrelationId: envelope.CorrelationId,
+			Payload: &pb.Envelope_Result{Result: &pb.OperationResult{Certainty: pb.OperationResult_ACCEPTED}}})
+		break
+	}
+	if next := send(6, "in-flight"); next.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_ACCEPTED {
+		t.Fatal("could not accept next update", next)
+	}
+	var inflight phoneTestWrite
+	select {
+	case inflight = <-f.writes:
+		if !bytes.HasSuffix(inflight.wire, []byte("in-flight")) {
+			t.Fatal("unexpected write after grant refusal", string(inflight.wire))
+		}
+	case <-f.ctx.Done():
+		t.Fatal("next NOTIFY missing")
+	}
+	if queued := send(7, "discard-me"); queued.GetBlfNotify().GetDisposition() != pb.BlfNotifyResult_ACCEPTED {
+		t.Fatal("expiry fixture did not queue an update", queued)
+	}
+	complete(inflight)
 	lateRequest := readGrantRequest()
 	c, err := f.e.phone.findContext(initial.Snapshot.Context)
 	if err != nil {

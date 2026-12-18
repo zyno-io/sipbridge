@@ -9,6 +9,7 @@ import (
 	"github.com/emiago/sipgo/sip/portable"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
+	"sipbridge/internal/control"
 	pb "sipbridge/internal/controlpb"
 )
 
@@ -143,7 +144,20 @@ func (e *ResidentMemory) deliverResidentEvent(parent context.Context, event *res
 	ctx, cancel := context.WithDeadline(parent, deadline)
 	accepted := false
 	peer, err := e.control.Peer(application)
-	public := &pb.DialogEvent{Kind: event.message.Kind, Snapshot: event.message.Snapshot, OperationId: event.message.OperationId, Error: event.message.Error}
+	public := &pb.DialogEvent{Kind: event.message.Kind, Snapshot: event.message.Snapshot, OperationId: event.message.OperationId,
+		Error: event.message.Error, BlfFailure: event.message.BlfFailure}
+	if failure := public.BlfFailure; failure != nil && (err != nil || !peer.HasCapability(control.BlfNotifyAcceptanceCapability) ||
+		peer.ApplicationLease().GetTerm() != public.Snapshot.ApplicationLeaseTerm) {
+		// Repair only schedules a fresh render. A live writer can therefore
+		// receive failure debt left by a departed subscription processor.
+		err = errors.New("BLF failure receiver unavailable")
+		for _, candidate := range e.control.SubscriptionAdmissionPeers(failure.Generation) {
+			if candidate.HasCapability(control.BlfNotifyAcceptanceCapability) {
+				peer, err = candidate, nil
+				break
+			}
+		}
+	}
 	if err == nil && !event.native.IsZero() {
 		public.Message, err = projectNativeMessage(event.native, false)
 		if err == nil {
@@ -191,10 +205,13 @@ func (e *ResidentMemory) deliverResidentEvent(parent context.Context, event *res
 }
 
 func (e *ResidentMemory) releaseResidentEventLocked(c *residentContext, event *residentEvent) {
-	if c.events[event.id] != event {
+	if event == nil || c.events[event.id] != event {
 		return
 	}
 	delete(c.events, event.id)
+	if c.blf.failure == event {
+		c.blf.failure = nil
+	}
 	if event.budget != nil {
 		if event.budget.provisional == event {
 			event.budget.provisional = nil

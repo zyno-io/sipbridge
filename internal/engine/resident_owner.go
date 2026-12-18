@@ -106,7 +106,10 @@ func (e *ResidentMemory) loseResidentCapability(c *residentContext, key string, 
 	c.snapshot.Revision++
 	// Subscriptions retain their native expiry and may be adopted by a new processor.
 	if c.subscription != nil {
-		e.discardResidentBlfLocked(c)
+		if c.pendingBlf != nil {
+			e.discardResidentBlfLocked(c)
+			e.reportResidentBlfFailureLocked(c)
+		}
 		c.mu.Unlock()
 		return
 	}

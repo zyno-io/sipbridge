@@ -617,12 +617,13 @@ export interface BlfCaptureAttribution {
     nativeCallIds: string[];
 }
 
-/** Versioned active subscription NOTIFY. Omit notify to observe one receipt. */
+/** Versioned active subscription NOTIFY with one complete snapshot. */
 export interface BlfNotify {
     version: bigint;
     generation: bigint;
     subscriptionRevision: bigint;
     notify?: DialogRequest | undefined;
+    failureRepair: boolean;
 }
 
 /** Fresh writer authorization for dispatching the latest queued snapshot. */
@@ -640,14 +641,12 @@ export interface BlfNotifyGrant {
 export interface BlfNotifyResult {
     disposition: BlfNotifyResult_Disposition;
     version: bigint;
-    settleByMs: bigint;
 }
 
 export enum BlfNotifyResult_Disposition {
     UNSPECIFIED = 0,
-    PENDING = 1,
+    ACCEPTED = 1,
     BUSY = 2,
-    SETTLED = 3,
     SUPERSEDED = 4,
     GONE = 5,
     UNRECOGNIZED = -1
@@ -659,14 +658,11 @@ export function blfNotifyResult_DispositionFromJSON(object: unknown): BlfNotifyR
         case 'UNSPECIFIED':
             return BlfNotifyResult_Disposition.UNSPECIFIED;
         case 1:
-        case 'PENDING':
-            return BlfNotifyResult_Disposition.PENDING;
+        case 'ACCEPTED':
+            return BlfNotifyResult_Disposition.ACCEPTED;
         case 2:
         case 'BUSY':
             return BlfNotifyResult_Disposition.BUSY;
-        case 3:
-        case 'SETTLED':
-            return BlfNotifyResult_Disposition.SETTLED;
         case 4:
         case 'SUPERSEDED':
             return BlfNotifyResult_Disposition.SUPERSEDED;
@@ -684,12 +680,10 @@ export function blfNotifyResult_DispositionToJSON(object: BlfNotifyResult_Dispos
     switch (object) {
         case BlfNotifyResult_Disposition.UNSPECIFIED:
             return 'UNSPECIFIED';
-        case BlfNotifyResult_Disposition.PENDING:
-            return 'PENDING';
+        case BlfNotifyResult_Disposition.ACCEPTED:
+            return 'ACCEPTED';
         case BlfNotifyResult_Disposition.BUSY:
             return 'BUSY';
-        case BlfNotifyResult_Disposition.SETTLED:
-            return 'SETTLED';
         case BlfNotifyResult_Disposition.SUPERSEDED:
             return 'SUPERSEDED';
         case BlfNotifyResult_Disposition.GONE:
@@ -1071,6 +1065,7 @@ export interface DialogEvent {
      * Initial ACKNOWLEDGED remains snapshot-only and leaves this field zero.
      */
     inviteCseq: number;
+    blfFailure?: BlfNotifyFailure | undefined;
 }
 
 export enum DialogEvent_Kind {
@@ -1082,6 +1077,7 @@ export enum DialogEvent_Kind {
     ENDED = 5,
     FAILED = 6,
     SUBSCRIPTION_EXPIRED = 7,
+    BLF_NOTIFY_FAILED = 8,
     UNRECOGNIZED = -1
 }
 
@@ -1111,6 +1107,9 @@ export function dialogEvent_KindFromJSON(object: unknown): DialogEvent_Kind {
         case 7:
         case 'SUBSCRIPTION_EXPIRED':
             return DialogEvent_Kind.SUBSCRIPTION_EXPIRED;
+        case 8:
+        case 'BLF_NOTIFY_FAILED':
+            return DialogEvent_Kind.BLF_NOTIFY_FAILED;
         case -1:
         case 'UNRECOGNIZED':
         default:
@@ -1136,10 +1135,18 @@ export function dialogEvent_KindToJSON(object: DialogEvent_Kind): string {
             return 'FAILED';
         case DialogEvent_Kind.SUBSCRIPTION_EXPIRED:
             return 'SUBSCRIPTION_EXPIRED';
+        case DialogEvent_Kind.BLF_NOTIFY_FAILED:
+            return 'BLF_NOTIFY_FAILED';
         case DialogEvent_Kind.UNRECOGNIZED:
         default:
             return 'UNRECOGNIZED';
     }
+}
+
+export interface BlfNotifyFailure {
+    version: bigint;
+    generation: bigint;
+    subscriptionRevision: bigint;
 }
 
 export interface ContextInspect {
@@ -3244,7 +3251,12 @@ export const BlfNotify: MessageFns<BlfNotify> = {
                 : isSet(object.subscription_revision)
                   ? BigInt(globalThis.String(object.subscription_revision))
                   : 0n,
-            notify: isSet(object.notify) ? DialogRequest.fromJSON(object.notify) : undefined
+            notify: isSet(object.notify) ? DialogRequest.fromJSON(object.notify) : undefined,
+            failureRepair: isSet(object.failureRepair)
+                ? globalThis.Boolean(object.failureRepair)
+                : isSet(object.failure_repair)
+                  ? globalThis.Boolean(object.failure_repair)
+                  : false
         };
     },
 
@@ -3261,6 +3273,9 @@ export const BlfNotify: MessageFns<BlfNotify> = {
         }
         if (message.notify !== undefined) {
             obj.notify = DialogRequest.toJSON(message.notify);
+        }
+        if (message.failureRepair !== false) {
+            obj.failureRepair = message.failureRepair;
         }
         return obj;
     }
@@ -3315,12 +3330,7 @@ export const BlfNotifyResult: MessageFns<BlfNotifyResult> = {
         const object = isObject(value) ? value : {};
         return {
             disposition: isSet(object.disposition) ? blfNotifyResult_DispositionFromJSON(object.disposition) : 0,
-            version: isSet(object.version) ? BigInt(globalThis.String(object.version)) : 0n,
-            settleByMs: isSet(object.settleByMs)
-                ? BigInt(globalThis.String(object.settleByMs))
-                : isSet(object.settle_by_ms)
-                  ? BigInt(globalThis.String(object.settle_by_ms))
-                  : 0n
+            version: isSet(object.version) ? BigInt(globalThis.String(object.version)) : 0n
         };
     },
 
@@ -3331,9 +3341,6 @@ export const BlfNotifyResult: MessageFns<BlfNotifyResult> = {
         }
         if (message.version !== 0n) {
             obj.version = message.version.toString();
-        }
-        if (message.settleByMs !== 0n) {
-            obj.settleByMs = message.settleByMs.toString();
         }
         return obj;
     }
@@ -3930,7 +3937,12 @@ export const DialogEvent: MessageFns<DialogEvent> = {
                 ? globalThis.Number(object.inviteCseq)
                 : isSet(object.invite_cseq)
                   ? globalThis.Number(object.invite_cseq)
-                  : 0
+                  : 0,
+            blfFailure: isSet(object.blfFailure)
+                ? BlfNotifyFailure.fromJSON(object.blfFailure)
+                : isSet(object.blf_failure)
+                  ? BlfNotifyFailure.fromJSON(object.blf_failure)
+                  : undefined
         };
     },
 
@@ -3953,6 +3965,38 @@ export const DialogEvent: MessageFns<DialogEvent> = {
         }
         if (message.inviteCseq !== 0) {
             obj.inviteCseq = message.inviteCseq;
+        }
+        if (message.blfFailure !== undefined) {
+            obj.blfFailure = BlfNotifyFailure.toJSON(message.blfFailure);
+        }
+        return obj;
+    }
+};
+
+export const BlfNotifyFailure: MessageFns<BlfNotifyFailure> = {
+    fromJSON(value: unknown): BlfNotifyFailure {
+        const object = isObject(value) ? value : {};
+        return {
+            version: isSet(object.version) ? BigInt(globalThis.String(object.version)) : 0n,
+            generation: isSet(object.generation) ? BigInt(globalThis.String(object.generation)) : 0n,
+            subscriptionRevision: isSet(object.subscriptionRevision)
+                ? BigInt(globalThis.String(object.subscriptionRevision))
+                : isSet(object.subscription_revision)
+                  ? BigInt(globalThis.String(object.subscription_revision))
+                  : 0n
+        };
+    },
+
+    toJSON(message: BlfNotifyFailure): unknown {
+        const obj: Record<string, unknown> = {};
+        if (message.version !== 0n) {
+            obj.version = message.version.toString();
+        }
+        if (message.generation !== 0n) {
+            obj.generation = message.generation.toString();
+        }
+        if (message.subscriptionRevision !== 0n) {
+            obj.subscriptionRevision = message.subscriptionRevision.toString();
         }
         return obj;
     }

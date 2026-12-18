@@ -523,11 +523,7 @@ func (e *ResidentMemory) respondResident(ctx context.Context, peer *control.Peer
 		_ = e.scheduleResidentDialogLocked(c, dialogKey, dialogEffects)
 	}
 	if subscription != nil {
-		if subscription.Terminating {
-			e.retireResidentBlfLocked(c)
-		} else {
-			e.discardResidentBlfLocked(c)
-		}
+		e.retireResidentBlfLocked(c)
 		if direct == nil {
 			c.requiredNotifyBudget = requiredNotify
 		}

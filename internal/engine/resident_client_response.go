@@ -197,7 +197,7 @@ func (e *ResidentMemory) completeResidentClientParsed(ctx context.Context, flow 
 	}
 	_ = e.scheduleResidentTransactionLocked(c, tx, effects)
 	if response.StatusCode >= 200 {
-		settleResidentBlf(c, tx, uint32(response.StatusCode))
+		e.settleResidentBlfLocked(c, tx, uint32(response.StatusCode))
 		finishResidentCommandMessageLocked(c, tx.command, pb.OperationResult_COMPLETED, uint32(response.StatusCode), "", tx.native.Origin, message)
 		e.kickResidentBlfLocked(c)
 	}

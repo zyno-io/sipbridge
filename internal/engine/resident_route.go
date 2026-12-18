@@ -411,7 +411,7 @@ func (e *ResidentMemory) fireResidentDeadline(item residentDeadline) {
 			e.scheduleResidentEventsLocked(c, []*residentEvent{timeoutEvent})
 		}
 		if failure != "" && next.Family == portable.NonInviteClient {
-			settleResidentBlf(c, tx, 0)
+			e.settleResidentBlfLocked(c, tx, 0)
 		}
 		if failure != "" && (next.Family == portable.NonInviteClient || timeoutInitialInvite || timeoutReinvite) && tx.command != nil {
 			finishResidentCommandMessageLocked(c, tx.command, pb.OperationResult_COMPLETED, 0, failure, next.Origin, portable.Message{})

@@ -239,9 +239,8 @@ type BlfNotifyResult_Disposition int32
 
 const (
 	BlfNotifyResult_UNSPECIFIED BlfNotifyResult_Disposition = 0
-	BlfNotifyResult_PENDING     BlfNotifyResult_Disposition = 1
+	BlfNotifyResult_ACCEPTED    BlfNotifyResult_Disposition = 1
 	BlfNotifyResult_BUSY        BlfNotifyResult_Disposition = 2
-	BlfNotifyResult_SETTLED     BlfNotifyResult_Disposition = 3
 	BlfNotifyResult_SUPERSEDED  BlfNotifyResult_Disposition = 4
 	BlfNotifyResult_GONE        BlfNotifyResult_Disposition = 5
 )
@@ -250,17 +249,15 @@ const (
 var (
 	BlfNotifyResult_Disposition_name = map[int32]string{
 		0: "UNSPECIFIED",
-		1: "PENDING",
+		1: "ACCEPTED",
 		2: "BUSY",
-		3: "SETTLED",
 		4: "SUPERSEDED",
 		5: "GONE",
 	}
 	BlfNotifyResult_Disposition_value = map[string]int32{
 		"UNSPECIFIED": 0,
-		"PENDING":     1,
+		"ACCEPTED":    1,
 		"BUSY":        2,
-		"SETTLED":     3,
 		"SUPERSEDED":  4,
 		"GONE":        5,
 	}
@@ -567,6 +564,7 @@ const (
 	DialogEvent_ENDED                DialogEvent_Kind = 5
 	DialogEvent_FAILED               DialogEvent_Kind = 6
 	DialogEvent_SUBSCRIPTION_EXPIRED DialogEvent_Kind = 7
+	DialogEvent_BLF_NOTIFY_FAILED    DialogEvent_Kind = 8
 )
 
 // Enum value maps for DialogEvent_Kind.
@@ -580,6 +578,7 @@ var (
 		5: "ENDED",
 		6: "FAILED",
 		7: "SUBSCRIPTION_EXPIRED",
+		8: "BLF_NOTIFY_FAILED",
 	}
 	DialogEvent_Kind_value = map[string]int32{
 		"UNSPECIFIED":          0,
@@ -590,6 +589,7 @@ var (
 		"ENDED":                5,
 		"FAILED":               6,
 		"SUBSCRIPTION_EXPIRED": 7,
+		"BLF_NOTIFY_FAILED":    8,
 	}
 )
 
@@ -4229,13 +4229,14 @@ func (x *BlfCaptureAttribution) GetNativeCallIds() []string {
 	return nil
 }
 
-// Versioned active subscription NOTIFY. Omit notify to observe one receipt.
+// Versioned active subscription NOTIFY with one complete snapshot.
 type BlfNotify struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	Version              uint64                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
 	Generation           uint64                 `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
 	SubscriptionRevision uint64                 `protobuf:"varint,3,opt,name=subscription_revision,json=subscriptionRevision,proto3" json:"subscription_revision,omitempty"`
 	Notify               *DialogRequest         `protobuf:"bytes,4,opt,name=notify,proto3" json:"notify,omitempty"`
+	FailureRepair        bool                   `protobuf:"varint,5,opt,name=failure_repair,json=failureRepair,proto3" json:"failure_repair,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -4296,6 +4297,13 @@ func (x *BlfNotify) GetNotify() *DialogRequest {
 		return x.Notify
 	}
 	return nil
+}
+
+func (x *BlfNotify) GetFailureRepair() bool {
+	if x != nil {
+		return x.FailureRepair
+	}
+	return false
 }
 
 // Fresh writer authorization for dispatching the latest queued snapshot.
@@ -4408,7 +4416,6 @@ type BlfNotifyResult struct {
 	state         protoimpl.MessageState      `protogen:"open.v1"`
 	Disposition   BlfNotifyResult_Disposition `protobuf:"varint,1,opt,name=disposition,proto3,enum=sipbridge.control.v1.BlfNotifyResult_Disposition" json:"disposition,omitempty"`
 	Version       uint64                      `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
-	SettleByMs    uint64                      `protobuf:"varint,3,opt,name=settle_by_ms,json=settleByMs,proto3" json:"settle_by_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4453,13 +4460,6 @@ func (x *BlfNotifyResult) GetDisposition() BlfNotifyResult_Disposition {
 func (x *BlfNotifyResult) GetVersion() uint64 {
 	if x != nil {
 		return x.Version
-	}
-	return 0
-}
-
-func (x *BlfNotifyResult) GetSettleByMs() uint64 {
-	if x != nil {
-		return x.SettleByMs
 	}
 	return 0
 }
@@ -5634,7 +5634,8 @@ type DialogEvent struct {
 	// peer re-INVITE ACK. Message presence distinguishes it from an initial ACK;
 	// invite_cseq is the correlation value and may be zero.
 	// Initial ACKNOWLEDGED remains snapshot-only and leaves this field zero.
-	InviteCseq    uint32 `protobuf:"varint,6,opt,name=invite_cseq,json=inviteCseq,proto3" json:"invite_cseq,omitempty"`
+	InviteCseq    uint32            `protobuf:"varint,6,opt,name=invite_cseq,json=inviteCseq,proto3" json:"invite_cseq,omitempty"`
+	BlfFailure    *BlfNotifyFailure `protobuf:"bytes,7,opt,name=blf_failure,json=blfFailure,proto3" json:"blf_failure,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5711,6 +5712,73 @@ func (x *DialogEvent) GetInviteCseq() uint32 {
 	return 0
 }
 
+func (x *DialogEvent) GetBlfFailure() *BlfNotifyFailure {
+	if x != nil {
+		return x.BlfFailure
+	}
+	return nil
+}
+
+type BlfNotifyFailure struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Version              uint64                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Generation           uint64                 `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
+	SubscriptionRevision uint64                 `protobuf:"varint,3,opt,name=subscription_revision,json=subscriptionRevision,proto3" json:"subscription_revision,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *BlfNotifyFailure) Reset() {
+	*x = BlfNotifyFailure{}
+	mi := &file_sipbridge_control_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BlfNotifyFailure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BlfNotifyFailure) ProtoMessage() {}
+
+func (x *BlfNotifyFailure) ProtoReflect() protoreflect.Message {
+	mi := &file_sipbridge_control_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BlfNotifyFailure.ProtoReflect.Descriptor instead.
+func (*BlfNotifyFailure) Descriptor() ([]byte, []int) {
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{60}
+}
+
+func (x *BlfNotifyFailure) GetVersion() uint64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *BlfNotifyFailure) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *BlfNotifyFailure) GetSubscriptionRevision() uint64 {
+	if x != nil {
+		return x.SubscriptionRevision
+	}
+	return 0
+}
+
 type ContextInspect struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Context       *ContextRef            `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
@@ -5720,7 +5788,7 @@ type ContextInspect struct {
 
 func (x *ContextInspect) Reset() {
 	*x = ContextInspect{}
-	mi := &file_sipbridge_control_proto_msgTypes[60]
+	mi := &file_sipbridge_control_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5732,7 +5800,7 @@ func (x *ContextInspect) String() string {
 func (*ContextInspect) ProtoMessage() {}
 
 func (x *ContextInspect) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[60]
+	mi := &file_sipbridge_control_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5745,7 +5813,7 @@ func (x *ContextInspect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextInspect.ProtoReflect.Descriptor instead.
 func (*ContextInspect) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{60}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ContextInspect) GetContext() *ContextRef {
@@ -5768,7 +5836,7 @@ type ContextDelivery struct {
 
 func (x *ContextDelivery) Reset() {
 	*x = ContextDelivery{}
-	mi := &file_sipbridge_control_proto_msgTypes[61]
+	mi := &file_sipbridge_control_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5780,7 +5848,7 @@ func (x *ContextDelivery) String() string {
 func (*ContextDelivery) ProtoMessage() {}
 
 func (x *ContextDelivery) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[61]
+	mi := &file_sipbridge_control_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5793,7 +5861,7 @@ func (x *ContextDelivery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextDelivery.ProtoReflect.Descriptor instead.
 func (*ContextDelivery) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{61}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ContextDelivery) GetFlow() *FlowRef {
@@ -5839,7 +5907,7 @@ type FlowAdoptionRequest struct {
 
 func (x *FlowAdoptionRequest) Reset() {
 	*x = FlowAdoptionRequest{}
-	mi := &file_sipbridge_control_proto_msgTypes[62]
+	mi := &file_sipbridge_control_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5851,7 +5919,7 @@ func (x *FlowAdoptionRequest) String() string {
 func (*FlowAdoptionRequest) ProtoMessage() {}
 
 func (x *FlowAdoptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[62]
+	mi := &file_sipbridge_control_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5864,7 +5932,7 @@ func (x *FlowAdoptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowAdoptionRequest.ProtoReflect.Descriptor instead.
 func (*FlowAdoptionRequest) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{62}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *FlowAdoptionRequest) GetContext() *ContextRef {
@@ -5926,7 +5994,7 @@ type FlowAdoptionResult struct {
 
 func (x *FlowAdoptionResult) Reset() {
 	*x = FlowAdoptionResult{}
-	mi := &file_sipbridge_control_proto_msgTypes[63]
+	mi := &file_sipbridge_control_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5938,7 +6006,7 @@ func (x *FlowAdoptionResult) String() string {
 func (*FlowAdoptionResult) ProtoMessage() {}
 
 func (x *FlowAdoptionResult) ProtoReflect() protoreflect.Message {
-	mi := &file_sipbridge_control_proto_msgTypes[63]
+	mi := &file_sipbridge_control_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5951,7 +6019,7 @@ func (x *FlowAdoptionResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowAdoptionResult.ProtoReflect.Descriptor instead.
 func (*FlowAdoptionResult) Descriptor() ([]byte, []int) {
-	return file_sipbridge_control_proto_rawDescGZIP(), []int{63}
+	return file_sipbridge_control_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *FlowAdoptionResult) GetReceipt() *ContextDelivery {
@@ -6335,14 +6403,15 @@ const file_sipbridge_control_proto_rawDesc = "" +
 	"\x15BlfCaptureAttribution\x12\x1f\n" +
 	"\vdelivery_id\x18\x01 \x01(\tR\n" +
 	"deliveryId\x12&\n" +
-	"\x0fnative_call_ids\x18\x02 \x03(\tR\rnativeCallIds\"\xb7\x01\n" +
+	"\x0fnative_call_ids\x18\x02 \x03(\tR\rnativeCallIds\"\xde\x01\n" +
 	"\tBlfNotify\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x02 \x01(\x04R\n" +
 	"generation\x123\n" +
 	"\x15subscription_revision\x18\x03 \x01(\x04R\x14subscriptionRevision\x12;\n" +
-	"\x06notify\x18\x04 \x01(\v2#.sipbridge.control.v1.DialogRequestR\x06notify\"\xa1\x01\n" +
+	"\x06notify\x18\x04 \x01(\v2#.sipbridge.control.v1.DialogRequestR\x06notify\x12%\n" +
+	"\x0efailure_repair\x18\x05 \x01(\bR\rfailureRepair\"\xa1\x01\n" +
 	"\x0eBlfNotifyReady\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .sipbridge.control.v1.ContextRefR\acontext\x12\x1e\n" +
 	"\n" +
@@ -6350,20 +6419,17 @@ const file_sipbridge_control_proto_rawDesc = "" +
 	"generation\x123\n" +
 	"\x15subscription_revision\x18\x03 \x01(\x04R\x14subscriptionRevision\"V\n" +
 	"\x0eBlfNotifyGrant\x12D\n" +
-	"\tadmission\x18\x01 \x01(\v2&.sipbridge.control.v1.CommandAdmissionR\tadmission\"\x80\x02\n" +
+	"\tadmission\x18\x01 \x01(\v2&.sipbridge.control.v1.CommandAdmissionR\tadmission\"\xde\x01\n" +
 	"\x0fBlfNotifyResult\x12S\n" +
 	"\vdisposition\x18\x01 \x01(\x0e21.sipbridge.control.v1.BlfNotifyResult.DispositionR\vdisposition\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x04R\aversion\x12 \n" +
-	"\fsettle_by_ms\x18\x03 \x01(\x04R\n" +
-	"settleByMs\"\\\n" +
+	"\aversion\x18\x02 \x01(\x04R\aversion\"V\n" +
 	"\vDisposition\x12\x0f\n" +
-	"\vUNSPECIFIED\x10\x00\x12\v\n" +
-	"\aPENDING\x10\x01\x12\b\n" +
-	"\x04BUSY\x10\x02\x12\v\n" +
-	"\aSETTLED\x10\x03\x12\x0e\n" +
+	"\vUNSPECIFIED\x10\x00\x12\f\n" +
+	"\bACCEPTED\x10\x01\x12\b\n" +
+	"\x04BUSY\x10\x02\x12\x0e\n" +
 	"\n" +
 	"SUPERSEDED\x10\x04\x12\b\n" +
-	"\x04GONE\x10\x05\"V\n" +
+	"\x04GONE\x10\x05\"\x04\b\x03\x10\x03J\x04\b\x03\x10\x04\"V\n" +
 	"\x06Cancel\x124\n" +
 	"\x13completed_elsewhere\x18\x01 \x01(\bH\x00R\x12completedElsewhere\x88\x01\x01B\x16\n" +
 	"\x14_completed_elsewhere\"\x80\x03\n" +
@@ -6480,7 +6546,7 @@ const file_sipbridge_control_proto_rawDesc = "" +
 	"\rchecked_at_ms\x18\x05 \x01(\x04R\vcheckedAtMs\"?\n" +
 	"\n" +
 	"FlowClosed\x121\n" +
-	"\x04flow\x18\x01 \x01(\v2\x1d.sipbridge.control.v1.FlowRefR\x04flow\"\xad\x03\n" +
+	"\x04flow\x18\x01 \x01(\v2\x1d.sipbridge.control.v1.FlowRefR\x04flow\"\x8d\x04\n" +
 	"\vDialogEvent\x12:\n" +
 	"\x04kind\x18\x01 \x01(\x0e2&.sipbridge.control.v1.DialogEvent.KindR\x04kind\x12A\n" +
 	"\bsnapshot\x18\x02 \x01(\v2%.sipbridge.control.v1.ContextSnapshotR\bsnapshot\x12:\n" +
@@ -6488,7 +6554,9 @@ const file_sipbridge_control_proto_rawDesc = "" +
 	"\foperation_id\x18\x04 \x01(\tR\voperationId\x12\x14\n" +
 	"\x05error\x18\x05 \x01(\tR\x05error\x12\x1f\n" +
 	"\vinvite_cseq\x18\x06 \x01(\rR\n" +
-	"inviteCseq\"\x88\x01\n" +
+	"inviteCseq\x12G\n" +
+	"\vblf_failure\x18\a \x01(\v2&.sipbridge.control.v1.BlfNotifyFailureR\n" +
+	"blfFailure\"\x9f\x01\n" +
 	"\x04Kind\x12\x0f\n" +
 	"\vUNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vPROVISIONAL\x10\x01\x12\f\n" +
@@ -6498,7 +6566,14 @@ const file_sipbridge_control_proto_rawDesc = "" +
 	"\x05ENDED\x10\x05\x12\n" +
 	"\n" +
 	"\x06FAILED\x10\x06\x12\x18\n" +
-	"\x14SUBSCRIPTION_EXPIRED\x10\a\"L\n" +
+	"\x14SUBSCRIPTION_EXPIRED\x10\a\x12\x15\n" +
+	"\x11BLF_NOTIFY_FAILED\x10\b\"\x81\x01\n" +
+	"\x10BlfNotifyFailure\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\x04R\aversion\x12\x1e\n" +
+	"\n" +
+	"generation\x18\x02 \x01(\x04R\n" +
+	"generation\x123\n" +
+	"\x15subscription_revision\x18\x03 \x01(\x04R\x14subscriptionRevision\"L\n" +
 	"\x0eContextInspect\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .sipbridge.control.v1.ContextRefR\acontext\"\xc7\x01\n" +
 	"\x0fContextDelivery\x121\n" +
@@ -6532,7 +6607,7 @@ func file_sipbridge_control_proto_rawDescGZIP() []byte {
 }
 
 var file_sipbridge_control_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
-var file_sipbridge_control_proto_msgTypes = make([]protoimpl.MessageInfo, 67)
+var file_sipbridge_control_proto_msgTypes = make([]protoimpl.MessageInfo, 68)
 var file_sipbridge_control_proto_goTypes = []any{
 	(SessionHelloAck_StateBackend)(0),  // 0: sipbridge.control.v1.SessionHelloAck.StateBackend
 	(RouteResult_Outcome)(0),           // 1: sipbridge.control.v1.RouteResult.Outcome
@@ -6605,13 +6680,14 @@ var file_sipbridge_control_proto_goTypes = []any{
 	(*ApplicationStatus)(nil),          // 68: sipbridge.control.v1.ApplicationStatus
 	(*FlowClosed)(nil),                 // 69: sipbridge.control.v1.FlowClosed
 	(*DialogEvent)(nil),                // 70: sipbridge.control.v1.DialogEvent
-	(*ContextInspect)(nil),             // 71: sipbridge.control.v1.ContextInspect
-	(*ContextDelivery)(nil),            // 72: sipbridge.control.v1.ContextDelivery
-	(*FlowAdoptionRequest)(nil),        // 73: sipbridge.control.v1.FlowAdoptionRequest
-	(*FlowAdoptionResult)(nil),         // 74: sipbridge.control.v1.FlowAdoptionResult
-	nil,                                // 75: sipbridge.control.v1.Address.ParamsEntry
-	nil,                                // 76: sipbridge.control.v1.Via.ParamsEntry
-	nil,                                // 77: sipbridge.control.v1.SipMessage.AddressesEntry
+	(*BlfNotifyFailure)(nil),           // 71: sipbridge.control.v1.BlfNotifyFailure
+	(*ContextInspect)(nil),             // 72: sipbridge.control.v1.ContextInspect
+	(*ContextDelivery)(nil),            // 73: sipbridge.control.v1.ContextDelivery
+	(*FlowAdoptionRequest)(nil),        // 74: sipbridge.control.v1.FlowAdoptionRequest
+	(*FlowAdoptionResult)(nil),         // 75: sipbridge.control.v1.FlowAdoptionResult
+	nil,                                // 76: sipbridge.control.v1.Address.ParamsEntry
+	nil,                                // 77: sipbridge.control.v1.Via.ParamsEntry
+	nil,                                // 78: sipbridge.control.v1.SipMessage.AddressesEntry
 }
 var file_sipbridge_control_proto_depIdxs = []int32{
 	14,  // 0: sipbridge.control.v1.Envelope.hello:type_name -> sipbridge.control.v1.SessionHello
@@ -6630,9 +6706,9 @@ var file_sipbridge_control_proto_depIdxs = []int32{
 	66,  // 13: sipbridge.control.v1.Envelope.delivery:type_name -> sipbridge.control.v1.DeliveryResult
 	69,  // 14: sipbridge.control.v1.Envelope.flow_closed:type_name -> sipbridge.control.v1.FlowClosed
 	70,  // 15: sipbridge.control.v1.Envelope.dialog_event:type_name -> sipbridge.control.v1.DialogEvent
-	71,  // 16: sipbridge.control.v1.Envelope.inspect:type_name -> sipbridge.control.v1.ContextInspect
-	73,  // 17: sipbridge.control.v1.Envelope.flow_adoption:type_name -> sipbridge.control.v1.FlowAdoptionRequest
-	74,  // 18: sipbridge.control.v1.Envelope.flow_adoption_result:type_name -> sipbridge.control.v1.FlowAdoptionResult
+	72,  // 16: sipbridge.control.v1.Envelope.inspect:type_name -> sipbridge.control.v1.ContextInspect
+	74,  // 17: sipbridge.control.v1.Envelope.flow_adoption:type_name -> sipbridge.control.v1.FlowAdoptionRequest
+	75,  // 18: sipbridge.control.v1.Envelope.flow_adoption_result:type_name -> sipbridge.control.v1.FlowAdoptionResult
 	63,  // 19: sipbridge.control.v1.Envelope.send_permit:type_name -> sipbridge.control.v1.SendPermit
 	65,  // 20: sipbridge.control.v1.Envelope.deliver_effect:type_name -> sipbridge.control.v1.FlowWrite
 	44,  // 21: sipbridge.control.v1.Envelope.credential_lookup:type_name -> sipbridge.control.v1.CredentialLookup
@@ -6665,11 +6741,11 @@ var file_sipbridge_control_proto_depIdxs = []int32{
 	25,  // 48: sipbridge.control.v1.StateRef.authority:type_name -> sipbridge.control.v1.StateAuthority
 	12,  // 49: sipbridge.control.v1.ContextRef.owner:type_name -> sipbridge.control.v1.ProcessRef
 	26,  // 50: sipbridge.control.v1.ContextRef.state:type_name -> sipbridge.control.v1.StateRef
-	75,  // 51: sipbridge.control.v1.Address.params:type_name -> sipbridge.control.v1.Address.ParamsEntry
+	76,  // 51: sipbridge.control.v1.Address.params:type_name -> sipbridge.control.v1.Address.ParamsEntry
 	29,  // 52: sipbridge.control.v1.AddressList.values:type_name -> sipbridge.control.v1.Address
-	76,  // 53: sipbridge.control.v1.Via.params:type_name -> sipbridge.control.v1.Via.ParamsEntry
+	77,  // 53: sipbridge.control.v1.Via.params:type_name -> sipbridge.control.v1.Via.ParamsEntry
 	28,  // 54: sipbridge.control.v1.SipMessage.headers:type_name -> sipbridge.control.v1.Header
-	77,  // 55: sipbridge.control.v1.SipMessage.addresses:type_name -> sipbridge.control.v1.SipMessage.AddressesEntry
+	78,  // 55: sipbridge.control.v1.SipMessage.addresses:type_name -> sipbridge.control.v1.SipMessage.AddressesEntry
 	31,  // 56: sipbridge.control.v1.SipMessage.vias:type_name -> sipbridge.control.v1.Via
 	32,  // 57: sipbridge.control.v1.SipMessage.authorization:type_name -> sipbridge.control.v1.DigestCredentials
 	24,  // 58: sipbridge.control.v1.IngressReceived.flow:type_name -> sipbridge.control.v1.FlowRef
@@ -6684,16 +6760,16 @@ var file_sipbridge_control_proto_depIdxs = []int32{
 	27,  // 67: sipbridge.control.v1.ContextSnapshot.context:type_name -> sipbridge.control.v1.ContextRef
 	12,  // 68: sipbridge.control.v1.ContextSnapshot.application:type_name -> sipbridge.control.v1.ProcessRef
 	3,   // 69: sipbridge.control.v1.ContextSnapshot.kind:type_name -> sipbridge.control.v1.ContextSnapshot.Kind
-	72,  // 70: sipbridge.control.v1.ContextSnapshot.delivery:type_name -> sipbridge.control.v1.ContextDelivery
+	73,  // 70: sipbridge.control.v1.ContextSnapshot.delivery:type_name -> sipbridge.control.v1.ContextDelivery
 	12,  // 71: sipbridge.control.v1.ContextSnapshot.executor:type_name -> sipbridge.control.v1.ProcessRef
 	37,  // 72: sipbridge.control.v1.RequestPresented.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
 	33,  // 73: sipbridge.control.v1.RequestPresented.message:type_name -> sipbridge.control.v1.SipMessage
 	24,  // 74: sipbridge.control.v1.RequestPresented.flow:type_name -> sipbridge.control.v1.FlowRef
-	73,  // 75: sipbridge.control.v1.RequestPresented.flow_adoption:type_name -> sipbridge.control.v1.FlowAdoptionRequest
+	74,  // 75: sipbridge.control.v1.RequestPresented.flow_adoption:type_name -> sipbridge.control.v1.FlowAdoptionRequest
 	27,  // 76: sipbridge.control.v1.RequestDecision.context:type_name -> sipbridge.control.v1.ContextRef
 	55,  // 77: sipbridge.control.v1.RequestDecision.admission:type_name -> sipbridge.control.v1.CommandAdmission
 	2,   // 78: sipbridge.control.v1.RequestDecision.basis:type_name -> sipbridge.control.v1.OwnerIngest.Admission
-	72,  // 79: sipbridge.control.v1.RequestDecision.delivery:type_name -> sipbridge.control.v1.ContextDelivery
+	73,  // 79: sipbridge.control.v1.RequestDecision.delivery:type_name -> sipbridge.control.v1.ContextDelivery
 	28,  // 80: sipbridge.control.v1.RequestDecision.headers:type_name -> sipbridge.control.v1.Header
 	48,  // 81: sipbridge.control.v1.RequestDecision.notify:type_name -> sipbridge.control.v1.DialogRequest
 	28,  // 82: sipbridge.control.v1.Respond.headers:type_name -> sipbridge.control.v1.Header
@@ -6710,8 +6786,8 @@ var file_sipbridge_control_proto_depIdxs = []int32{
 	55,  // 93: sipbridge.control.v1.BlfNotifyGrant.admission:type_name -> sipbridge.control.v1.CommandAdmission
 	4,   // 94: sipbridge.control.v1.BlfNotifyResult.disposition:type_name -> sipbridge.control.v1.BlfNotifyResult.Disposition
 	24,  // 95: sipbridge.control.v1.CommandAdmission.selected_flow:type_name -> sipbridge.control.v1.FlowRef
-	72,  // 96: sipbridge.control.v1.CommandAdmission.expected_delivery:type_name -> sipbridge.control.v1.ContextDelivery
-	72,  // 97: sipbridge.control.v1.CommandAdmission.fallback_delivery:type_name -> sipbridge.control.v1.ContextDelivery
+	73,  // 96: sipbridge.control.v1.CommandAdmission.expected_delivery:type_name -> sipbridge.control.v1.ContextDelivery
+	73,  // 97: sipbridge.control.v1.CommandAdmission.fallback_delivery:type_name -> sipbridge.control.v1.ContextDelivery
 	27,  // 98: sipbridge.control.v1.Command.context:type_name -> sipbridge.control.v1.ContextRef
 	55,  // 99: sipbridge.control.v1.Command.admission:type_name -> sipbridge.control.v1.CommandAdmission
 	42,  // 100: sipbridge.control.v1.Command.respond:type_name -> sipbridge.control.v1.Respond
@@ -6753,18 +6829,19 @@ var file_sipbridge_control_proto_depIdxs = []int32{
 	10,  // 136: sipbridge.control.v1.DialogEvent.kind:type_name -> sipbridge.control.v1.DialogEvent.Kind
 	37,  // 137: sipbridge.control.v1.DialogEvent.snapshot:type_name -> sipbridge.control.v1.ContextSnapshot
 	33,  // 138: sipbridge.control.v1.DialogEvent.message:type_name -> sipbridge.control.v1.SipMessage
-	27,  // 139: sipbridge.control.v1.ContextInspect.context:type_name -> sipbridge.control.v1.ContextRef
-	24,  // 140: sipbridge.control.v1.ContextDelivery.flow:type_name -> sipbridge.control.v1.FlowRef
-	27,  // 141: sipbridge.control.v1.FlowAdoptionRequest.context:type_name -> sipbridge.control.v1.ContextRef
-	12,  // 142: sipbridge.control.v1.FlowAdoptionRequest.application:type_name -> sipbridge.control.v1.ProcessRef
-	24,  // 143: sipbridge.control.v1.FlowAdoptionRequest.flow:type_name -> sipbridge.control.v1.FlowRef
-	72,  // 144: sipbridge.control.v1.FlowAdoptionResult.receipt:type_name -> sipbridge.control.v1.ContextDelivery
-	30,  // 145: sipbridge.control.v1.SipMessage.AddressesEntry.value:type_name -> sipbridge.control.v1.AddressList
-	146, // [146:146] is the sub-list for method output_type
-	146, // [146:146] is the sub-list for method input_type
-	146, // [146:146] is the sub-list for extension type_name
-	146, // [146:146] is the sub-list for extension extendee
-	0,   // [0:146] is the sub-list for field type_name
+	71,  // 139: sipbridge.control.v1.DialogEvent.blf_failure:type_name -> sipbridge.control.v1.BlfNotifyFailure
+	27,  // 140: sipbridge.control.v1.ContextInspect.context:type_name -> sipbridge.control.v1.ContextRef
+	24,  // 141: sipbridge.control.v1.ContextDelivery.flow:type_name -> sipbridge.control.v1.FlowRef
+	27,  // 142: sipbridge.control.v1.FlowAdoptionRequest.context:type_name -> sipbridge.control.v1.ContextRef
+	12,  // 143: sipbridge.control.v1.FlowAdoptionRequest.application:type_name -> sipbridge.control.v1.ProcessRef
+	24,  // 144: sipbridge.control.v1.FlowAdoptionRequest.flow:type_name -> sipbridge.control.v1.FlowRef
+	73,  // 145: sipbridge.control.v1.FlowAdoptionResult.receipt:type_name -> sipbridge.control.v1.ContextDelivery
+	30,  // 146: sipbridge.control.v1.SipMessage.AddressesEntry.value:type_name -> sipbridge.control.v1.AddressList
+	147, // [147:147] is the sub-list for method output_type
+	147, // [147:147] is the sub-list for method input_type
+	147, // [147:147] is the sub-list for extension type_name
+	147, // [147:147] is the sub-list for extension extendee
+	0,   // [0:147] is the sub-list for field type_name
 }
 
 func init() { file_sipbridge_control_proto_init() }
@@ -6824,7 +6901,7 @@ func file_sipbridge_control_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sipbridge_control_proto_rawDesc), len(file_sipbridge_control_proto_rawDesc)),
 			NumEnums:      11,
-			NumMessages:   67,
+			NumMessages:   68,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

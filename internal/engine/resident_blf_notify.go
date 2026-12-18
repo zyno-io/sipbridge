@@ -19,26 +19,34 @@ import (
 type residentBlfReceipt struct {
 	version     uint64
 	revision    uint64
-	settleByMS  uint64
 	fingerprint [32]byte
-	status      uint32
-	settled     bool
+	accepted    bool
+	failure     *residentEvent
 }
 
-func (r residentBlfReceipt) result() *pb.OperationResult {
-	if r.settled {
-		result := blfResult(pb.BlfNotifyResult_SETTLED, r.version)
-		result.SipStatus = r.status
-		return result
+func (e *ResidentMemory) replaceResidentBlfReceiptLocked(c *residentContext, receipt residentBlfReceipt) {
+	previous := c.blf.failure
+	c.blf = receipt
+	if previous != receipt.failure {
+		e.releaseResidentEventLocked(c, previous)
 	}
-	result := blfResult(pb.BlfNotifyResult_PENDING, r.version)
-	result.BlfNotify.SettleByMs = r.settleByMS
-	return result
+}
+
+func (e *ResidentMemory) reportResidentBlfFailureLocked(c *residentContext) {
+	event := c.blf.failure
+	if event == nil || !event.next.IsZero() || c.snapshot.Ended || c.subscription == nil ||
+		c.subscription.Terminating || time.Now().UnixMilli() >= c.subscription.ExpiresMS ||
+		c.subscriptionGeneration < e.subscriptionGeneration.Load() || c.blf.revision != c.blfSubscriptionRevision {
+		return
+	}
+	// Retain bounded delivery debt on the existing lifecycle channel.
+	event.deadline = time.Now().Add(2 * time.Minute)
+	e.scheduleResidentEventsLocked(c, []*residentEvent{event})
 }
 
 func blfResult(disposition pb.BlfNotifyResult_Disposition, version uint64) *pb.OperationResult {
 	certainty := pb.OperationResult_COMPLETED
-	if disposition == pb.BlfNotifyResult_PENDING {
+	if disposition == pb.BlfNotifyResult_ACCEPTED {
 		certainty = pb.OperationResult_ACCEPTED
 	} else if disposition == pb.BlfNotifyResult_BUSY {
 		certainty = pb.OperationResult_NOT_ACCEPTED
@@ -71,10 +79,14 @@ func residentNotifyPending(c *residentContext) bool {
 	return residentBlfUnstarted(c)
 }
 
-func settleResidentBlf(c *residentContext, tx *residentTransaction, status uint32) {
-	if tx.blfVersion != 0 && c.blf.version == tx.blfVersion && c.blf.revision == tx.blfRevision {
-		c.blf.settled = true
-		c.blf.status = status
+func (e *ResidentMemory) settleResidentBlfLocked(c *residentContext, tx *residentTransaction, status uint32) {
+	if tx.blfVersion == 0 || c.blf.version != tx.blfVersion || c.blf.revision != tx.blfRevision {
+		return
+	}
+	if status >= 200 && status < 300 {
+		e.releaseResidentEventLocked(c, c.blf.failure)
+	} else {
+		e.reportResidentBlfFailureLocked(c)
 	}
 }
 
@@ -146,33 +158,23 @@ func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *contro
 	if work.Version < c.blf.version {
 		return blfResult(pb.BlfNotifyResult_SUPERSEDED, work.Version), nil
 	}
-	if work.Notify == nil {
-		if work.Version == c.blf.version && c.blf.revision == work.SubscriptionRevision && c.blf.settleByMS != 0 {
-			return c.blf.result(), nil
-		}
-		if work.Version > c.blf.version {
-			// The controller can lose the control reply before native admission.
-			return blfResult(pb.BlfNotifyResult_SETTLED, work.Version), nil
-		}
-		return blfResult(pb.BlfNotifyResult_SUPERSEDED, work.Version), nil
-	}
-	if work.Notify.Method != "NOTIFY" || work.Notify.GetBlfVersion() != work.Version {
+	if work.Notify == nil || work.Notify.Method != "NOTIFY" || work.Notify.GetBlfVersion() != work.Version {
 		return commandRefusal(errors.New("invalid BLF NOTIFY content")), nil
 	}
 	content := &pb.DialogRequest{Method: work.Notify.Method, Body: work.Notify.Body, Headers: work.Notify.Headers, BlfVersion: work.Notify.BlfVersion}
-	wire, err := proto.MarshalOptions{Deterministic: true}.Marshal(content)
+	wire, err := proto.MarshalOptions{Deterministic: true}.Marshal(&pb.BlfNotify{Notify: content, FailureRepair: work.FailureRepair})
 	if err != nil {
 		return nil, err
 	}
 	fingerprint := sha256.Sum256(wire)
 	if work.Version == c.blf.version && !dispatch {
-		if c.blf.revision != work.SubscriptionRevision || c.blf.settleByMS == 0 {
+		if c.blf.revision != work.SubscriptionRevision || !c.blf.accepted {
 			return blfResult(pb.BlfNotifyResult_SUPERSEDED, work.Version), nil
 		}
 		if c.blf.fingerprint != fingerprint {
 			return commandRefusal(errors.New("conflicting BLF version")), nil
 		}
-		return c.blf.result(), nil
+		return blfResult(pb.BlfNotifyResult_ACCEPTED, work.Version), nil
 	}
 	if c.flow.Transport != "udp" && e.cfg.LiveFlow != nil && !e.cfg.LiveFlow(c.flow) {
 		e.endResidentSubscriptionFlowLocked(c)
@@ -180,6 +182,26 @@ func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *contro
 	}
 	if snapshot.Revision >= 1<<53-1 {
 		return commandRefusal(errors.New("subscription observation revision exhausted")), nil
+	}
+	receipt := c.blf
+	if !dispatch {
+		receipt = residentBlfReceipt{version: work.Version, revision: work.SubscriptionRevision, fingerprint: fingerprint, accepted: true}
+		if !work.FailureRepair {
+			old := c.snapshot
+			c.snapshot = snapshot
+			event, err := e.stageResidentEventLocked(c, pb.DialogEvent_BLF_NOTIFY_FAILED, nil, "", now.Add(2*time.Minute))
+			c.snapshot = old
+			if err != nil {
+				return blfResult(pb.BlfNotifyResult_BUSY, work.Version), nil
+			}
+			receipt.failure = event
+			event.message.BlfFailure = &pb.BlfNotifyFailure{Version: work.Version, Generation: work.Generation, SubscriptionRevision: work.SubscriptionRevision}
+			defer func() {
+				if c.blf.failure != event {
+					e.releaseResidentEventLocked(c, event)
+				}
+			}()
+		}
 	}
 	if c.pendingBlf != nil || residentNotifyPending(c) || c.subscription.Pending != "" {
 		if dispatch {
@@ -189,7 +211,7 @@ func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *contro
 			if !time.Now().Before(minTime(deadline, until)) || work.Generation < e.subscriptionGeneration.Load() {
 				return errors.New("BLF queue admission changed")
 			}
-			return e.queueResidentBlfLocked(c, work, fingerprint)
+			return e.queueResidentBlfLocked(c, work)
 		})
 		if errors.Is(refusal, state.ErrCapacity) {
 			return blfResult(pb.BlfNotifyResult_BUSY, work.Version), nil
@@ -204,8 +226,9 @@ func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *contro
 			c.ownerLost, c.applicationCapability = false, capability
 			e.indexResidentOwnerLocked(c)
 		}
+		e.replaceResidentBlfReceiptLocked(c, receipt)
 		e.kickResidentBlfLocked(c)
-		return c.blf.result(), nil
+		return blfResult(pb.BlfNotifyResult_ACCEPTED, work.Version), nil
 	}
 	old := c.snapshot
 	if currentOwner {
@@ -257,10 +280,7 @@ func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *contro
 		c.ownerLost, c.applicationCapability = false, capability
 		e.indexResidentOwnerLocked(c)
 	}
-	c.blf = residentBlfReceipt{
-		version: work.Version, revision: work.SubscriptionRevision, fingerprint: fingerprint,
-		settleByMS: uint64(tx.native.Timers[portable.TimerF].At),
-	}
+	e.replaceResidentBlfReceiptLocked(c, receipt)
 	c.transactions[tx.native.Key] = tx
 	e.mu.Lock()
 	for _, selector := range tx.selectors {
@@ -269,5 +289,5 @@ func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *contro
 	e.mu.Unlock()
 	_ = e.scheduleResidentTransactionLocked(c, tx, effects)
 	e.dispatchResidentTimerOutputs(writes)
-	return c.blf.result(), nil
+	return blfResult(pb.BlfNotifyResult_ACCEPTED, work.Version), nil
 }

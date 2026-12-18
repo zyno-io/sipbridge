@@ -902,33 +902,29 @@ The sipbridge process that owns the subscription can negotiate
 `sip.blf-notify-acceptance.v1` in both Memory and Redis modes.
 A versioned active dialog-package NOTIFY uses `Command.blf_notify` with
 generic command sequence zero. It carries the exact subscription generation,
-accepted SUBSCRIBE revision, and dialog-info version. Ownership, current
-generation, expiry, and the pinned socket are checked before admission.
-Successful admission accepts the latest full state without waiting for a SIP
-final. If a preceding NOTIFY is in flight, the owner keeps one pending
-snapshot. A newer accepted version replaces the pending snapshot without
-consuming CSeq. The owner keeps one ordinary active NOTIFY transaction. Once that
-transaction settles and the subscription can send, sipbridge asks its
-controller for fresh admission with `blf_notify_ready`. The correlated
-`blf_notify_grant` authorizes only that subscription revision and generation.
-Only then does native output allocate the next SIP CSeq. BUSY means admission
-could not reserve bounded work. Required SUBSCRIBE NOTIFYs carry the version in
-their nested DialogRequest and advance the same native watermark.
+accepted SUBSCRIBE revision, dialog-info version and full snapshot. Acceptance
+ends the controller's send operation. If a preceding NOTIFY is in flight, the
+owner keeps one pending snapshot. A newer accepted version replaces the pending
+snapshot without consuming CSeq. Once the active transaction settles, sipbridge
+requests a fresh bounded writer grant for the pending revision and generation.
+Only then does native output allocate the next SIP CSeq.
 
-The owner retains one active-update receipt and immutable content fingerprint.
-The queued snapshot and its grant request are discarded when the subscription
-is refreshed, expires, ends, loses its flow, or is fenced by a new writer
-generation. A refused or unavailable fresh grant settles the pending receipt
-as a retryable failure. An older response settles its own SIP transaction and
-does not overwrite the newer receipt.
-Exact replay returns that receipt without a new SIP write. An older version is
-superseded. A conflicting payload at the same version is refused. A status-only
-request omits the DialogRequest and reads the exact current receipt under the
-same authority. It reports the native settlement deadline while pending and
-the correlated final SIP status or a retryable failure after settlement.
-The controller retains only a deferred check for accepted work and retries
-current state when the receipt reports failure. SIP transaction timing and
-native retirement remain unchanged.
+Exact replay of the current accepted version returns acceptance without another
+SIP write. A conflicting payload at that version is refused. Older updates are
+superseded. Required SUBSCRIBE NOTIFYs advance the same watermark.
+Refresh, expiry, flow loss and writer reset discard obsolete work.
+
+Sipbridge reports delivery failure once for the current accepted full-state
+version on a live subscription. Final non-2xx replies, native timeout, queue
+expiry, writer grant failure and processor loss can make accepted work fail.
+A 481 that ends the subscription uses ordinary retirement. The bounded
+acknowledged `BLF_NOTIFY_FAILED` notification identifies the exact context,
+generation, subscription revision and version. The owner may deliver that
+notification to a ready controller for the same presence generation when the
+original processor is unavailable. This requests a fresh render and grants no
+send authority. A handoff marked as failure repair does not emit another
+failure notification. Success, supersession and terminal subscription cleanup
+release the reserved notification without sending it.
 
 #### Presence store reset
 

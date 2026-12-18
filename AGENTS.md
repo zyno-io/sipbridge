@@ -9,6 +9,9 @@ service behavior distinct from proposed work and fixture/historical evidence.
 
 Keep SIP transaction, dialog and timer semantics in the pinned sipgo reducers.
 Follow ARCHITECTURE.md for native state/runtime and routing/control ownership.
+Keep serving features and their SIP and control behavior on par in Memory
+and Redis modes. Implement and qualify features in both modes. Only behavior
+that depends on coordination across replicas may differ by serving mode.
 Redis-enabled execution must not retain a second resident authoritative FSM.
 Preserve the pinned consolidated dependency and rerun the native branch tests
 and wire qualification when it changes.

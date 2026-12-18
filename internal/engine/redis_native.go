@@ -225,7 +225,7 @@ func (e *redisNative) tryUACResponseCompletion(parent context.Context, flow *pb.
 			handled, err = receiveRedisClientCancelResponse(ctx, store, flow, message, e.cfg.StateIdentityKey, executor, deadline)
 		} else {
 			if redisStandaloneMethod(string(facts.CSeqMethod)) {
-				handled, err = receiveRedisStandaloneResponse(ctx, store, flow, message, executor, deadline)
+				handled, err = receiveRedisStandaloneResponse(ctx, store, flow, message, executor, deadline, e)
 				if handled || err != nil {
 					if errors.Is(err, rediscore.ErrConflict) && ctx.Err() == nil && time.Now().Before(deadline) {
 						continue

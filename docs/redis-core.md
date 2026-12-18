@@ -22,13 +22,22 @@ Initial INVITE setup may fail during a core outage. While the application contro
 
 Standalone non-INVITE OpenUAC uses the same live controller, command policy and
 resolved-network/selected-flow boundary as initial INVITE, but creates only a
-`TRANSACTION` context with one actual NonInviteClient procedure, one selected
-request, one physical output and its original bounded result. OPTIONS, MESSAGE,
+`TRANSACTION` context with one NonInviteClient procedure and the original
+bounded result. OPTIONS, MESSAGE,
 NOTIFY (including provisioning/check-sync), REGISTER and PUBLISH are supported;
 no dialog or subscription is created. A positive socket write leaves the result
 pending. The matched final response or native Timer F completes it; N/U reports
 UNKNOWN without inventing a SIP outcome, and a later final may still complete it.
-401/407 are final transaction responses here, without credential continuation.
+An eligible 401/407 claims the current procedure for one bounded credential
+lookup. The original Timer F still owns recovery if the lookup is interrupted.
+After credentials are resolved and the preceding write proof is consumed, one
+atomic publication replaces the old procedure and selector, retains the
+original command result, and starts the next CSeq on the same selected flow
+with a fresh Via branch. At most three retries use the original admission
+deadline and application term. A retry may start only after the old physical
+proof closes. The context retains one procedure with the existing record and
+timer layout throughout. Redis retains the versioned credential reference and
+derived SIP wire.
 Consumed control sequences return UNKNOWN and never start another transaction.
 Native F/K deadlines use the existing due index; UDP E repeats use the existing
 process-local heap only after exact settled W evidence, with no Redis work per

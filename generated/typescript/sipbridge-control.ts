@@ -53,6 +53,7 @@ export interface Envelope {
         | { $case: 'subscriptionReset'; subscriptionReset: SubscriptionReset }
         | { $case: 'blfNotifyReady'; blfNotifyReady: BlfNotifyReady }
         | { $case: 'blfNotifyGrant'; blfNotifyGrant: BlfNotifyGrant }
+        | { $case: 'blfNotifyFailure'; blfNotifyFailure: BlfNotifyFailure }
         | undefined;
 }
 
@@ -638,6 +639,14 @@ export interface BlfNotifyGrant {
     admission?: CommandAdmission | undefined;
 }
 
+/** Requests a fresh render for the current accepted version after delivery fails. */
+export interface BlfNotifyFailure {
+    context?: ContextRef | undefined;
+    version: bigint;
+    generation: bigint;
+    subscriptionRevision: bigint;
+}
+
 export interface BlfNotifyResult {
     disposition: BlfNotifyResult_Disposition;
     version: bigint;
@@ -1065,7 +1074,6 @@ export interface DialogEvent {
      * Initial ACKNOWLEDGED remains snapshot-only and leaves this field zero.
      */
     inviteCseq: number;
-    blfFailure?: BlfNotifyFailure | undefined;
 }
 
 export enum DialogEvent_Kind {
@@ -1077,7 +1085,6 @@ export enum DialogEvent_Kind {
     ENDED = 5,
     FAILED = 6,
     SUBSCRIPTION_EXPIRED = 7,
-    BLF_NOTIFY_FAILED = 8,
     UNRECOGNIZED = -1
 }
 
@@ -1107,9 +1114,6 @@ export function dialogEvent_KindFromJSON(object: unknown): DialogEvent_Kind {
         case 7:
         case 'SUBSCRIPTION_EXPIRED':
             return DialogEvent_Kind.SUBSCRIPTION_EXPIRED;
-        case 8:
-        case 'BLF_NOTIFY_FAILED':
-            return DialogEvent_Kind.BLF_NOTIFY_FAILED;
         case -1:
         case 'UNRECOGNIZED':
         default:
@@ -1135,18 +1139,10 @@ export function dialogEvent_KindToJSON(object: DialogEvent_Kind): string {
             return 'FAILED';
         case DialogEvent_Kind.SUBSCRIPTION_EXPIRED:
             return 'SUBSCRIPTION_EXPIRED';
-        case DialogEvent_Kind.BLF_NOTIFY_FAILED:
-            return 'BLF_NOTIFY_FAILED';
         case DialogEvent_Kind.UNRECOGNIZED:
         default:
             return 'UNRECOGNIZED';
     }
-}
-
-export interface BlfNotifyFailure {
-    version: bigint;
-    generation: bigint;
-    subscriptionRevision: bigint;
 }
 
 export interface ContextInspect {
@@ -1425,7 +1421,25 @@ export const Envelope: MessageFns<Envelope> = {
                                                                                                                                   object.blf_notify_grant
                                                                                                                               )
                                                                                                                       }
-                                                                                                                    : undefined
+                                                                                                                    : isSet(object.blfNotifyFailure)
+                                                                                                                      ? {
+                                                                                                                            $case: 'blfNotifyFailure',
+                                                                                                                            blfNotifyFailure:
+                                                                                                                                BlfNotifyFailure.fromJSON(
+                                                                                                                                    object.blfNotifyFailure
+                                                                                                                                )
+                                                                                                                        }
+                                                                                                                      : isSet(
+                                                                                                                              object.blf_notify_failure
+                                                                                                                          )
+                                                                                                                        ? {
+                                                                                                                              $case: 'blfNotifyFailure',
+                                                                                                                              blfNotifyFailure:
+                                                                                                                                  BlfNotifyFailure.fromJSON(
+                                                                                                                                      object.blf_notify_failure
+                                                                                                                                  )
+                                                                                                                          }
+                                                                                                                        : undefined
         };
     },
 
@@ -1504,6 +1518,8 @@ export const Envelope: MessageFns<Envelope> = {
             obj.blfNotifyReady = BlfNotifyReady.toJSON(message.payload.blfNotifyReady);
         } else if (message.payload?.$case === 'blfNotifyGrant') {
             obj.blfNotifyGrant = BlfNotifyGrant.toJSON(message.payload.blfNotifyGrant);
+        } else if (message.payload?.$case === 'blfNotifyFailure') {
+            obj.blfNotifyFailure = BlfNotifyFailure.toJSON(message.payload.blfNotifyFailure);
         }
         return obj;
     }
@@ -3325,6 +3341,39 @@ export const BlfNotifyGrant: MessageFns<BlfNotifyGrant> = {
     }
 };
 
+export const BlfNotifyFailure: MessageFns<BlfNotifyFailure> = {
+    fromJSON(value: unknown): BlfNotifyFailure {
+        const object = isObject(value) ? value : {};
+        return {
+            context: isSet(object.context) ? ContextRef.fromJSON(object.context) : undefined,
+            version: isSet(object.version) ? BigInt(globalThis.String(object.version)) : 0n,
+            generation: isSet(object.generation) ? BigInt(globalThis.String(object.generation)) : 0n,
+            subscriptionRevision: isSet(object.subscriptionRevision)
+                ? BigInt(globalThis.String(object.subscriptionRevision))
+                : isSet(object.subscription_revision)
+                  ? BigInt(globalThis.String(object.subscription_revision))
+                  : 0n
+        };
+    },
+
+    toJSON(message: BlfNotifyFailure): unknown {
+        const obj: Record<string, unknown> = {};
+        if (message.context !== undefined) {
+            obj.context = ContextRef.toJSON(message.context);
+        }
+        if (message.version !== 0n) {
+            obj.version = message.version.toString();
+        }
+        if (message.generation !== 0n) {
+            obj.generation = message.generation.toString();
+        }
+        if (message.subscriptionRevision !== 0n) {
+            obj.subscriptionRevision = message.subscriptionRevision.toString();
+        }
+        return obj;
+    }
+};
+
 export const BlfNotifyResult: MessageFns<BlfNotifyResult> = {
     fromJSON(value: unknown): BlfNotifyResult {
         const object = isObject(value) ? value : {};
@@ -3937,12 +3986,7 @@ export const DialogEvent: MessageFns<DialogEvent> = {
                 ? globalThis.Number(object.inviteCseq)
                 : isSet(object.invite_cseq)
                   ? globalThis.Number(object.invite_cseq)
-                  : 0,
-            blfFailure: isSet(object.blfFailure)
-                ? BlfNotifyFailure.fromJSON(object.blfFailure)
-                : isSet(object.blf_failure)
-                  ? BlfNotifyFailure.fromJSON(object.blf_failure)
-                  : undefined
+                  : 0
         };
     },
 
@@ -3965,38 +4009,6 @@ export const DialogEvent: MessageFns<DialogEvent> = {
         }
         if (message.inviteCseq !== 0) {
             obj.inviteCseq = message.inviteCseq;
-        }
-        if (message.blfFailure !== undefined) {
-            obj.blfFailure = BlfNotifyFailure.toJSON(message.blfFailure);
-        }
-        return obj;
-    }
-};
-
-export const BlfNotifyFailure: MessageFns<BlfNotifyFailure> = {
-    fromJSON(value: unknown): BlfNotifyFailure {
-        const object = isObject(value) ? value : {};
-        return {
-            version: isSet(object.version) ? BigInt(globalThis.String(object.version)) : 0n,
-            generation: isSet(object.generation) ? BigInt(globalThis.String(object.generation)) : 0n,
-            subscriptionRevision: isSet(object.subscriptionRevision)
-                ? BigInt(globalThis.String(object.subscriptionRevision))
-                : isSet(object.subscription_revision)
-                  ? BigInt(globalThis.String(object.subscription_revision))
-                  : 0n
-        };
-    },
-
-    toJSON(message: BlfNotifyFailure): unknown {
-        const obj: Record<string, unknown> = {};
-        if (message.version !== 0n) {
-            obj.version = message.version.toString();
-        }
-        if (message.generation !== 0n) {
-            obj.generation = message.generation.toString();
-        }
-        if (message.subscriptionRevision !== 0n) {
-            obj.subscriptionRevision = message.subscriptionRevision.toString();
         }
         return obj;
     }

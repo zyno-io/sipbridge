@@ -828,7 +828,7 @@ func (p *session) handle(e *pb.Envelope) bool {
 		if e.GetCommand().GetBlfNotify() != nil && !slices.Contains(p.capabilities, BlfNotifyAcceptanceCapability) {
 			return false
 		}
-		if e.GetBlfNotifyReady() != nil || (e.GetBlfNotifyGrant() != nil && !slices.Contains(p.capabilities, BlfNotifyAcceptanceCapability)) {
+		if e.GetBlfNotifyReady() != nil || e.GetBlfNotifyFailure() != nil || (e.GetBlfNotifyGrant() != nil && !slices.Contains(p.capabilities, BlfNotifyAcceptanceCapability)) {
 			return false
 		}
 		if direct && (e.GetIngest() != nil || e.GetRouteResult() != nil || e.GetRequest() != nil) {

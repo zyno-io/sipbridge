@@ -101,8 +101,7 @@ func TestEffectStorageProjectionCoversCanonicalMetadataFields(t *testing.T) {
 		// requests never populate it or put its proposal in durable effects.
 		{&pb.RequestPresented{}, "snapshot,request_id,message,flow,flow_adoption"},
 		{&pb.EgressRequest{}, "snapshot,message,return_flow,authorization"},
-		// BLF failure is emitted only by the resident phone subscription owner.
-		{&pb.DialogEvent{}, "kind,snapshot,message,operation_id,error,invite_cseq,blf_failure"},
+		{&pb.DialogEvent{}, "kind,snapshot,message,operation_id,error,invite_cseq"},
 	} {
 		fields := sample.value.ProtoReflect().Descriptor().Fields()
 		var actual string

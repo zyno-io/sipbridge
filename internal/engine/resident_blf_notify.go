@@ -189,13 +189,13 @@ func (e *ResidentMemory) admitResidentBlfLocked(c *residentContext, peer *contro
 		if !work.FailureRepair {
 			old := c.snapshot
 			c.snapshot = snapshot
-			event, err := e.stageResidentEventLocked(c, pb.DialogEvent_BLF_NOTIFY_FAILED, nil, "", now.Add(2*time.Minute))
+			event, err := e.stageResidentEventLocked(c, pb.DialogEvent_FAILED, nil, "", now.Add(2*time.Minute))
 			c.snapshot = old
 			if err != nil {
 				return blfResult(pb.BlfNotifyResult_BUSY, work.Version), nil
 			}
 			receipt.failure = event
-			event.message.BlfFailure = &pb.BlfNotifyFailure{Version: work.Version, Generation: work.Generation, SubscriptionRevision: work.SubscriptionRevision}
+			event.blfFailure = &pb.BlfNotifyFailure{Context: event.message.Snapshot.Context, Version: work.Version, Generation: work.Generation, SubscriptionRevision: work.SubscriptionRevision}
 			defer func() {
 				if c.blf.failure != event {
 					e.releaseResidentEventLocked(c, event)

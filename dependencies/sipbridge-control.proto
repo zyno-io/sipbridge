@@ -48,6 +48,7 @@ message Envelope {
     SubscriptionReset subscription_reset = 49;
     BlfNotifyReady blf_notify_ready = 50;
     BlfNotifyGrant blf_notify_grant = 51;
+    BlfNotifyFailure blf_notify_failure = 52;
   }
 }
 
@@ -238,6 +239,8 @@ message BlfNotify { uint64 version = 1; uint64 generation = 2; uint64 subscripti
 message BlfNotifyReady { ContextRef context = 1; uint64 generation = 2; uint64 subscription_revision = 3; }
 // Admission is omitted when the controller cannot authorize the pending send.
 message BlfNotifyGrant { CommandAdmission admission = 1; }
+// Requests a fresh render for the current accepted version after delivery fails.
+message BlfNotifyFailure { ContextRef context = 1; uint64 version = 2; uint64 generation = 3; uint64 subscription_revision = 4; }
 message BlfNotifyResult {
   enum Disposition { reserved 3; UNSPECIFIED = 0; ACCEPTED = 1; BUSY = 2; SUPERSEDED = 4; GONE = 5; }
   reserved 3;
@@ -303,16 +306,14 @@ message ApplicationStatus {
 }
 message FlowClosed { FlowRef flow = 1; }
 message DialogEvent {
-  enum Kind { UNSPECIFIED = 0; PROVISIONAL = 1; ANSWERED = 2; ACKNOWLEDGED = 3; CANCELLED = 4; ENDED = 5; FAILED = 6; SUBSCRIPTION_EXPIRED = 7; BLF_NOTIFY_FAILED = 8; }
+  enum Kind { UNSPECIFIED = 0; PROVISIONAL = 1; ANSWERED = 2; ACKNOWLEDGED = 3; CANCELLED = 4; ENDED = 5; FAILED = 6; SUBSCRIPTION_EXPIRED = 7; }
   Kind kind = 1; ContextSnapshot snapshot = 2; SipMessage message = 3; string operation_id = 4; string error = 5;
   // Only with sip.reinvite-ack.v1: message-bearing ACKNOWLEDGED for an accepted
   // peer re-INVITE ACK. Message presence distinguishes it from an initial ACK;
   // invite_cseq is the correlation value and may be zero.
   // Initial ACKNOWLEDGED remains snapshot-only and leaves this field zero.
   uint32 invite_cseq = 6;
-  BlfNotifyFailure blf_failure = 7;
 }
-message BlfNotifyFailure { uint64 version = 1; uint64 generation = 2; uint64 subscription_revision = 3; }
 message ContextInspect { ContextRef context = 1; }
 
 // Context-only delivery authority, never a registration mutation or SIP credential.

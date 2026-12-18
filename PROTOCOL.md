@@ -918,11 +918,12 @@ Sipbridge reports delivery failure once for the current accepted full-state
 version on a live subscription. Final non-2xx replies, native timeout, queue
 expiry, writer grant failure and processor loss can make accepted work fail.
 A 481 that ends the subscription uses ordinary retirement. The bounded
-acknowledged `BLF_NOTIFY_FAILED` notification identifies the exact context,
+acknowledged `Envelope.blf_notify_failure` callback identifies the exact context,
 generation, subscription revision and version. The owner may deliver that
 notification to a ready controller for the same presence generation when the
-original processor is unavailable. This requests a fresh render and grants no
-send authority. A handoff marked as failure repair does not emit another
+original processor is unavailable. The callback uses the resident lifecycle
+retry mechanism and leaves the Redis call and lifecycle schema intact. It
+requests a fresh render. A handoff marked as failure repair does not emit another
 failure notification. Success, supersession and terminal subscription cleanup
 release the reserved notification without sending it.
 

@@ -585,10 +585,9 @@ func TestRedisServingPhoneBlfReplacesPendingSnapshotsAndDiscardsOnExpiry(t *test
 			writeControllerEnvelope(t, f.ctx, ws, &pb.Envelope{SessionId: session, CorrelationId: envelope.CorrelationId, Payload: &pb.Envelope_Pong{Pong: ping}})
 			continue
 		}
-		event := envelope.GetDialogEvent()
-		failure := event.GetBlfFailure()
-		if event.GetKind() != pb.DialogEvent_BLF_NOTIFY_FAILED || failure.GetVersion() != 5 || failure.GetGeneration() != 1 ||
-			failure.GetSubscriptionRevision() != initial.Snapshot.Revision {
+		failure := envelope.GetBlfNotifyFailure()
+		if failure.GetVersion() != 5 || failure.GetGeneration() != 1 ||
+			failure.GetSubscriptionRevision() != initial.Snapshot.Revision || !proto.Equal(failure.GetContext(), initial.Snapshot.Context) {
 			t.Fatal("expected a versioned failure for the refused grant", envelope)
 		}
 		writeControllerEnvelope(t, f.ctx, ws, &pb.Envelope{SessionId: session, CorrelationId: envelope.CorrelationId,

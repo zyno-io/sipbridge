@@ -35,10 +35,11 @@ func TestResidentSubscriptionExpiryAndTerminalEvents(t *testing.T) {
 	if err := e.queueResidentBlfLocked(c, work); err != nil {
 		t.Fatal(err)
 	}
-	failure, err := e.stageResidentEventLocked(c, pb.DialogEvent_BLF_NOTIFY_FAILED, nil, "", time.Now().Add(time.Minute))
+	failure, err := e.stageResidentEventLocked(c, pb.DialogEvent_FAILED, nil, "", time.Now().Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
+	failure.blfFailure = &pb.BlfNotifyFailure{Context: c.snapshot.Context, Version: work.Version}
 	c.blf = residentBlfReceipt{version: work.Version, failure: failure}
 	pending := c.pendingBlf
 	pending.cancel = cancel

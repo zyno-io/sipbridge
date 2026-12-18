@@ -15,8 +15,7 @@ import (
 	"sipbridge/internal/selectedmessage"
 )
 
-// Standalone methods create no dialog or subscription. Their final response is
-// the command result, including a challenge; credential continuation is separate.
+// Standalone methods create no dialog or subscription.
 func redisStandaloneMethod(method string) bool {
 	switch method {
 	case "OPTIONS", "MESSAGE", "NOTIFY", "REGISTER", "PUBLISH":

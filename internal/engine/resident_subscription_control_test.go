@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -55,12 +56,21 @@ func TestResidentSubscribeRequiresImmediateNotifyBudget(t *testing.T) {
 		t.Fatal("accepted subscription lacks NOTIFY budget")
 	}
 	notify := &pb.Command{Context: route.Context, Sequence: 2, Admission: &pb.CommandAdmission{DirectoryEpoch: "directory", ExpiresAtMs: uint64(time.Now().Add(2 * time.Second).UnixMilli())}, Action: &pb.Command_DialogRequest{DialogRequest: &pb.DialogRequest{Method: "NOTIFY"}}}
-	writeControllerEnvelope(t, ctx, conn, &pb.Envelope{SessionId: session, CorrelationId: "notify", RemainingBudgetMs: 2000, Payload: &pb.Envelope_Command{Command: notify}})
+	const notifyBudget = 900 * time.Millisecond
+	notifyWait, cancel := context.WithTimeout(ctx, notifyBudget)
+	defer cancel()
+	writeControllerEnvelope(t, notifyWait, conn, &pb.Envelope{SessionId: session, CorrelationId: "notify", RemainingBudgetMs: uint32(notifyBudget.Milliseconds()), Payload: &pb.Envelope_Command{Command: notify}})
 	var notifyWire []byte
 	select {
 	case notifyWire = <-writes:
 	case <-ctx.Done():
 		t.Fatal("NOTIFY missing")
+	}
+	envelope := readControllerEnvelope(t, notifyWait, conn)
+	result = envelope.GetResult()
+	if envelope.CorrelationId != "notify" || result.GetCertainty() != pb.OperationResult_UNKNOWN ||
+		result.GetError() != "command outcome unavailable before deadline" || result.GetResponse() != nil {
+		t.Fatal("NOTIFY did not report an uncertain result within its control budget", result)
 	}
 	reply, err := portable.ResponseFor(portable.RestoreMessage(notifyWire, "tls", "", ""), 200, "OK", nil, "")
 	if err != nil {
@@ -70,9 +80,9 @@ func TestResidentSubscribeRequiresImmediateNotifyBudget(t *testing.T) {
 	if err != nil || !handled {
 		t.Fatal("NOTIFY response not handled", handled, err)
 	}
-	result = readControllerEnvelope(t, ctx, conn).GetResult()
-	if result == nil || result.Certainty != pb.OperationResult_COMPLETED {
-		t.Fatal("NOTIFY command failed", result)
+	result, err = e.inspectResident(ctx, peer.Application(), route.Context)
+	if err != nil || result.GetCertainty() != pb.OperationResult_COMPLETED || result.GetResponse().GetStatus() != 200 {
+		t.Fatal("late NOTIFY response did not settle the original transaction", result, err)
 	}
 	c.mu.Lock()
 	reserved = c.requiredNotifyBudget != nil

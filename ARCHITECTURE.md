@@ -29,7 +29,8 @@ Redis selection composes the existing resident phone domain with the binary
 [Redis core](docs/redis-core.md) call domain;
 `state.OpenBackend` and the former checkpoint engine remain fixture APIs only.
 Both serving backends use parsed direct request/completion hooks and the same
-JSON control framing. A control disconnect in Memory expires the application
+JSON control framing. Serving behavior differs only where it depends on
+coordination across replicas. A control disconnect in Memory expires the application
 term. Redis closes the exact control attachment and handles loss of the owner
 through application-term expiry. Committed native obligations finish under
 their own deadlines. Healthy phone subscriptions

@@ -33,10 +33,6 @@ func (e *redisNative) startStandaloneTransaction(ctx context.Context, store *red
 		return nil, err
 	}
 	in.Command = nil
-	names, err := redisTransactionNames(nativeIdentity(in.Key, "uac-initial", in.Context.State.Authority.PrimaryId, in.Context.State.Incarnation, in.Context.Id, in.Operation)[:32])
-	if err != nil {
-		return nil, err
-	}
 	_, _, anchor, err := e.driver.Current()
 	if err != nil {
 		return nil, err
@@ -55,7 +51,7 @@ func (e *redisNative) startStandaloneTransaction(ctx context.Context, store *red
 		if x != nil {
 			return nil, x
 		}
-		if current.Kind != pb.ContextSnapshot_TRANSACTION || !proto.Equal(current.Context, in.Context) || current.CommandSequence != 1 || len(current.InitialProcedures) != 1 || current.InitialProcedures[0] != names.procedure || result.Sequence != 1 || result.Output != names.output || result.Request != "" && result.Request != names.origin || result.Response != "" && (result.Request != names.origin || result.Response != names.response) || result.Certainty != pb.OperationResult_UNKNOWN && result.Certainty != pb.OperationResult_COMPLETED || result.Pending && result.Certainty != pb.OperationResult_UNKNOWN || result.OperationId != in.Operation || result.DecidingLeaseTerm != in.Lease.Term || !hmac.Equal(result.Fingerprint, fingerprint[:]) || result.CutoffMs != in.Deadline.UnixMilli() {
+		if current.Kind != pb.ContextSnapshot_TRANSACTION || !proto.Equal(current.Context, in.Context) || current.CommandSequence != 1 || !validStandaloneResult(current, result) || result.Certainty != pb.OperationResult_UNKNOWN && result.Certainty != pb.OperationResult_COMPLETED || result.Pending && result.Certainty != pb.OperationResult_UNKNOWN || result.OperationId != in.Operation || result.DecidingLeaseTerm != in.Lease.Term || !hmac.Equal(result.Fingerprint, fingerprint[:]) || result.CutoffMs != in.Deadline.UnixMilli() {
 			return nil, rediscore.ErrConflict
 		}
 		snapshot, x := nativeProjectSnapshot(current, nil, nil, nil)
@@ -132,6 +128,14 @@ func (e *redisNative) startStandaloneTransaction(ctx context.Context, store *red
 	}
 }
 
+func validStandaloneResult(current *nativepb.Context, result *nativepb.Result) bool {
+	names, err := redisTransactionNames(strings.TrimPrefix(result.Output, "r:transaction-output-"))
+	return err == nil && result.Sequence == 1 && result.Output == names.output &&
+		len(current.InitialProcedures) == 1 && current.InitialProcedures[0] == names.procedure &&
+		(result.Request == "" || result.Request == names.origin) &&
+		(result.Response == "" || result.Request == names.origin && result.Response == names.response)
+}
+
 // Validation happens before the first socket attempt, including recovered work.
 func (e *redisNative) readyStandaloneTransaction(ctx context.Context, store *rediscore.Store, ready rediscore.ReadyOutput, metadata *nativepb.Output) error {
 	if !validReadyStandaloneOutput(metadata, ready.MetadataField) {
@@ -184,6 +188,9 @@ func (e *redisNative) armRedisStandaloneUDP(ctx context.Context, store *rediscor
 	tx, err := s.attach(ctx, store, nil)
 	if err != nil {
 		return err
+	}
+	if s.procedure.Metadata.DigestHandled {
+		return nil
 	}
 	if tx.Origin.WireHash() != proof.WireHash || tx.Phase != portable.Trying && tx.Phase != portable.Proceeding {
 		return errNativeRecord

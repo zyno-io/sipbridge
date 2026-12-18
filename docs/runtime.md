@@ -124,6 +124,11 @@ Decision timeouts have a separate warning and counter after timeout selection.
 Shutdown/drain still fences new admission, and native physical
 completion retains its own authority.
 
+In both serving modes, a resident synchronous NOTIFY command reserves part
+of its control budget for the result reply. Work that outlives the shortened
+wait reports UNKNOWN within the original control deadline. The committed SIP
+transaction keeps its native timers and can still settle on a correlated reply.
+
 The authenticated control session is the local phone publication capability.
 It uses the existing shared Redis application term and a conservative monotonic
 bound anchored before its successful lease request. It is not a second Memory

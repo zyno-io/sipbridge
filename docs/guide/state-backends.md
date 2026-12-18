@@ -17,13 +17,14 @@ still owes a peer. You choose where it keeps that state once, at startup, with
 | Registrations in progress, subscriptions | In the process | Still in the process that accepted them |
 | After a sipbridge restart | Everything that instance knew is gone | Shared calls can continue on a reconnected phone; that instance's subscriptions are gone |
 
-Both backends use the same control protocol and capabilities; a controller
-does not need to know which one is selected. sipbridge never switches by
-itself: it does not fall back to memory when Redis is down, and it cannot move
-live state from one backend to the other.
+Both backends use the same control protocol. Redis mode also advertises
+capabilities for shared call socket routing, recovery and control attachments.
+sipbridge keeps the selected backend through outages. Moving live state
+between backends is unsupported.
 
-Neither backend keeps a controller's calls alive when that controller's
-session drops: see [Restarts and Disconnects](./lifecycle.md).
+A Memory control disconnect expires the controller's application term. In
+Redis mode, a surviving authenticated connection for the same controller can
+keep the shared term active. See [Owner lease and permanent loss](../runtime.md#owner-lease-and-permanent-loss).
 
 ## Memory
 

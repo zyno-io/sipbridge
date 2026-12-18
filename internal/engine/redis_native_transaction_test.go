@@ -163,6 +163,7 @@ func TestRedisNativeStandaloneJSON(t *testing.T) {
 		t.Fatal("controller not ready")
 	}
 
+	var authenticatedContext *pb.ContextRef
 	for index, method := range []string{"OPTIONS", "MESSAGE", "NOTIFY"} {
 		transport := []string{"tls", "tcp", "udp"}[index]
 		selected := proto.Clone(flow).(*pb.FlowRef)
@@ -172,6 +173,9 @@ func TestRedisNativeStandaloneJSON(t *testing.T) {
 			policy.SelectedFlow = nil
 		}
 		command := &pb.Command{Context: &pb.ContextRef{Id: strings.ToLower(method)}, Sequence: 1, Admission: policy, Action: &pb.Command_OpenUac{OpenUac: &pb.OpenUac{Method: method, Uri: "sip:phone@example.test", Transport: transport, Network: &pb.NetworkTarget{Transport: transport}, Headers: []*pb.Header{{Name: "Event", Value: "check-sync"}}, Body: []byte("provisioning")}}}
+		if method == "OPTIONS" {
+			command.GetOpenUac().Network.Credential = &pb.CredentialRef{Id: "fixture-credential", Version: "one"}
+		}
 		writeControllerEnvelope(t, ctx, ws, &pb.Envelope{SessionId: hello.SessionId, CorrelationId: method, RemainingBudgetMs: 3000, Payload: &pb.Envelope_Command{Command: command}})
 		var wire []byte
 		select {
@@ -200,6 +204,62 @@ func TestRedisNativeStandaloneJSON(t *testing.T) {
 			}
 		}
 		request := portable.RestoreMessage(wire, transport, "", "")
+		if method == "OPTIONS" {
+			for _, status := range []int{401, 407} {
+				challenge := digestReply(t, request, status)
+				done := make(chan error, 1)
+				go func() {
+					handled, err := engine.TryNativeCompletion(ctx, selected, &pb.SipMessage{Wire: challenge.WireBytes()})
+					if err == nil && !handled {
+						err = errors.New("challenge was not matched")
+					}
+					done <- err
+				}()
+				for {
+					envelope := readControllerEnvelope(t, ctx, ws)
+					if ping := envelope.GetPing(); ping != nil {
+						writeControllerEnvelope(t, ctx, ws, &pb.Envelope{SessionId: hello.SessionId, CorrelationId: envelope.CorrelationId, Payload: &pb.Envelope_Pong{Pong: ping}})
+						continue
+					}
+					lookup := envelope.GetCredentialLookup()
+					if !proto.Equal(lookup.GetCredential(), command.GetOpenUac().Network.Credential) || lookup.GetContext().GetId() != command.Context.Id {
+						t.Fatal("credential lookup missing for standalone challenge")
+					}
+					// Retransmit the challenge while the first lookup is pending.
+					if handled, err := engine.TryNativeCompletion(ctx, selected, &pb.SipMessage{Wire: challenge.WireBytes()}); err != nil || !handled {
+						t.Fatal("duplicate challenge did not match", handled, err)
+					}
+					writeControllerEnvelope(t, ctx, ws, &pb.Envelope{SessionId: hello.SessionId, CorrelationId: envelope.CorrelationId,
+						Payload: &pb.Envelope_CredentialResult{CredentialResult: &pb.CredentialResult{Username: "phone", Password: "synthetic-password", Version: "one"}}})
+					break
+				}
+				if err := <-done; err != nil {
+					t.Fatal("standalone challenge", err)
+				}
+				select {
+				case wire = <-written:
+				case <-ctx.Done():
+					t.Fatal("authenticated standalone request missing")
+				}
+				previous, err := request.Facts()
+				if err != nil {
+					t.Fatal(err)
+				}
+				request = portable.RestoreMessage(wire, transport, "", "")
+				next, err := request.Facts()
+				if err != nil || next.CSeq != previous.CSeq+1 || next.CallID != previous.CallID {
+					t.Fatal("authenticated request changed transaction lineage", err)
+				}
+				header := "Authorization"
+				if status == 407 {
+					header = "Proxy-Authorization"
+				}
+				auth, err := request.HeaderValues(header)
+				if err != nil || len(auth) != 1 || !strings.HasPrefix(auth[0], "Digest ") || bytes.Contains(wire, []byte("synthetic-password")) {
+					t.Fatal("authenticated request lacks the expected Digest proof")
+				}
+			}
+		}
 		response, e := portable.ResponseFor(request, 200, "OK", []byte("finished"), "remote")
 		if e != nil {
 			t.Fatal(e)
@@ -217,6 +277,9 @@ func TestRedisNativeStandaloneJSON(t *testing.T) {
 			result := reply.GetResult()
 			if reply.CorrelationId != method || result == nil || result.Certainty != pb.OperationResult_COMPLETED || result.SipStatus != 200 || result.Snapshot == nil || result.Snapshot.Kind != pb.ContextSnapshot_TRANSACTION || !result.Snapshot.Ended || result.Request == nil || !bytes.Equal(result.Request.Wire, wire) || result.Response == nil || !bytes.Equal(result.Response.Wire, response.WireBytes()) {
 				t.Fatal("standalone JSON result", method, reply)
+			}
+			if method == "OPTIONS" {
+				authenticatedContext = result.Snapshot.Context
 			}
 			break
 		}
@@ -252,5 +315,20 @@ func TestRedisNativeStandaloneJSON(t *testing.T) {
 			t.Fatal("duplicate wrote again")
 		default:
 		}
+	}
+	store, _, _, err := engine.driver.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(5 * time.Second)
+	for {
+		_, err = store.ObserveContext(ctx, authenticatedContext.Id, authenticatedContext.State.Incarnation, "r:context")
+		if errors.Is(err, rediscore.ErrAbsent) {
+			break
+		}
+		if err != nil || time.Now().After(until) {
+			t.Fatal("authenticated transaction and its preceding attempts did not retire", err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

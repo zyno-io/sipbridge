@@ -105,7 +105,6 @@ func (e *redisNative) Close() {
 func (e *redisNative) Ready() error                       { return e.driver.Ready() }
 func (e *redisNative) StateAuthority() *pb.StateAuthority { return e.connection.Authority() }
 
-// tryUACResponseCompletion is private until the complete ingress surface is qualified.
 func (e *redisNative) tryUACResponseCompletion(parent context.Context, flow *pb.FlowRef, message portable.Message, selectors []string) (bool, error) {
 	facts, err := message.Facts()
 	if err != nil {
@@ -117,10 +116,37 @@ func (e *redisNative) tryUACResponseCompletion(parent context.Context, flow *pb.
 	if !validPolicyFlow(flow) || !sameProcess(flow.Ingress, e.cfg.Process) {
 		return true, errNativeRecord
 	}
-	deadline := minTime(deadlineOr(parent, time.Now().Add(2*time.Second)), time.Now().Add(2*time.Second))
+	boundary := time.Now().Add(2 * time.Second)
+	deadline := minTime(deadlineOr(parent, boundary), boundary)
+	if !successfulInviteResponse(facts) {
+		return e.completeUACResponse(parent, flow, message, facts, selectors, deadline)
+	}
+	ctx, cancel := context.WithDeadline(parent, deadline)
+	defer cancel()
+	// Keep this frame in its existing ingress slot. This loop repeats only a
+	// failed pre-publication selection and shares the original deadline.
+	for delay := 100 * time.Millisecond; ; delay = min(2*delay, 400*time.Millisecond) {
+		handled, err := e.completeUACResponse(ctx, flow, message, facts, selectors, deadline)
+		var selection *uacResponseSelectionError
+		if !errors.As(err, &selection) || !transientUACResponseSelectionFailure(err) || ctx.Err() != nil {
+			return handled, err
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+		case <-timer.C:
+		}
+		if ctx.Err() != nil {
+			return handled, err
+		}
+	}
+}
+
+func (e *redisNative) completeUACResponse(parent context.Context, flow *pb.FlowRef, message portable.Message, facts portable.MessageFacts, selectors []string, deadline time.Time) (bool, error) {
 	ctx, cancel, store, err := e.operation(parent, deadline)
 	if err != nil {
-		return true, err
+		return true, &uacResponseSelectionError{error: err, stage: "worker-binding"}
 	}
 	defer cancel()
 	executor := rediscore.TimerAssignment{Worker: e.worker, Epoch: e.cfg.Process.Epoch, Term: e.cfg.Process.Epoch}
@@ -131,11 +157,23 @@ func (e *redisNative) tryUACResponseCompletion(parent context.Context, flow *pb.
 			if selectErr != nil || len(ids) == 0 || ids[0].Kind != rediscore.SelectorClientTransaction {
 				return true, errNativeRecord
 			}
-			selected, selectErr := store.LookupSelector(ctx, ids[0], "r:context", "r:result-1")
+			readCtx := ctx
+			var cancelRead context.CancelFunc
+			if attempts == 0 && successfulInviteResponse(facts) {
+				// A lost read reply must leave time to retry within ingress's budget.
+				readCtx, cancelRead = context.WithTimeout(ctx, 500*time.Millisecond)
+			}
+			selected, selectErr := store.LookupSelector(readCtx, ids[0], "r:context", "r:result-1")
+			if cancelRead != nil {
+				cancelRead()
+			}
 			if errors.Is(selectErr, rediscore.ErrAbsent) {
 				return false, nil
 			}
 			if selectErr != nil {
+				if attempts == 0 {
+					return true, &uacResponseSelectionError{error: selectErr, stage: "transaction-lookup"}
+				}
 				return true, selectErr
 			}
 			procedure, selectErr := decodeNativeProcedure(selected.View.Records[selected.Record])

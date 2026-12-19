@@ -288,6 +288,17 @@ Loading a selected message restores an operation-local immutable holder without 
 
 ## Call procedure target
 
+A received successful response to an outgoing INVITE can wait in its original
+ingress operation for transient loss of worker authority or failure of the
+initial read-only client-transaction selector lookup. Retry those pre-publication
+steps with 100 ms backoff, doubling up to 400 ms. Bound each initial lookup to
+500 ms within the original ingress deadline. Reacquire the worker binding for
+each retry and preserve the observed response and physical flow. Missing or
+invalid native state and errors after successful selection follow ordinary
+completion rules. The retry owns no
+durable record and cannot retry an uncertain publication, create an ACK without
+native authority, or reset the transaction or physical-output deadline.
+
 The following boundaries apply to the selected call implementation. The pinned transaction and dialog reducers remain the protocol authority; these records and publications carry their actual obligations, not another call state machine.
 
 Initial UAC construction uses the same pure native builder as Memory: the caller supplies the already chosen context, flow, advertisement, tag and branch, and the builder returns the native transaction and Start effects without publication or I/O. Preserve Memory's tag/branch derivation and request bytes. Validate transport, selected flow, policy, actual encoded sizes and the bounded initial continuation contribution before any Redis-backed initial write. The private application-command entry authenticates the current controller term and original operation deadline, creates a fresh incarnation and the same domain-derived Call-ID, and resolves either the admitted selected flow or the requested network target under that bounded operation. It rechecks policy and worker authority before atomic admission; an ambiguous publication is never retried as a fresh call. A credential reference may be persisted with the native procedure, but lookup credentials and digest secrets remain operation-local.

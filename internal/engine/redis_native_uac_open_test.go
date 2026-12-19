@@ -44,7 +44,7 @@ func TestRedisNativeCancelDuringSecondCredentialLookup(t *testing.T) {
 	testRedisNativeOpenUACCommand(t, 2)
 }
 
-func testRedisNativeOpenUACCommand(t *testing.T, cancelLookup int) {
+func testRedisNativeOpenUACCommand(t *testing.T, cancelLookup int, faults ...redisInviteSuccessFault) {
 	address := os.Getenv("SIPBRIDGE_CORE_TEST_REDIS")
 	if address == "" {
 		t.Skip("isolated Redis fixture required")
@@ -62,8 +62,12 @@ func testRedisNativeOpenUACCommand(t *testing.T, cancelLookup int) {
 	process := &pb.ProcessRef{InstanceId: "native", Epoch: uuid.NewString()}
 	application := &pb.ProcessRef{InstanceId: "controller", Epoch: uuid.NewString()}
 	connectionAddress := address
+	var inviteFault redisInviteSuccessFault
+	if len(faults) > 0 {
+		inviteFault = faults[0]
+	}
 	var decisionProxy *redisReservationFaultProxy
-	if cancelLookup >= 12 && cancelLookup <= 25 {
+	if cancelLookup >= 12 && cancelLookup <= 25 || inviteFault != "" {
 		decisionProxy = newRedisReservationFaultProxy(t, address)
 		connectionAddress = decisionProxy.address
 	}
@@ -164,11 +168,28 @@ func testRedisNativeOpenUACCommand(t *testing.T, cancelLookup int) {
 		result.Recorded = true
 		return result
 	}
+	var recoveryWire *redisInviteSuccessWire
+	if inviteFault != "" {
+		recoveryWire = newRedisInviteSuccessWire(t, process, server, &engine, inviteFault)
+		flow = recoveryWire.flow.ref
+		cfg.WriteCommitted = recoveryWire.ingress.WriteCommitted
+	}
 	engine, err = newRedisNative(ctx, cfg, connection, server)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer engine.Close()
+	if recoveryWire != nil {
+		if err := recoveryWire.ingress.ConfigureStateRuntime(engine, engine.LocateRoute, engine.Reject); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			recoveryWire.ingress.readStream(ctx, recoveryWire.flow)
+		}()
+		defer func() { _ = recoveryWire.flow.conn.Close(); <-done }()
+	}
 	if previousACK != nil {
 		defer previousACK.unblock()
 	}
@@ -286,13 +307,17 @@ func testRedisNativeOpenUACCommand(t *testing.T, cancelLookup int) {
 	if result == nil || result.Certainty != pb.OperationResult_ACCEPTED || result.Snapshot == nil || result.Snapshot.Context.State == nil || result.Request == nil || result.Request.Method != "INVITE" {
 		t.Fatal("initial selected-flow receipt", result)
 	}
-	select {
-	case wire := <-written:
-		if !bytes.HasPrefix(wire, []byte("INVITE ")) {
-			t.Fatal("wrong SIP write")
+	if recoveryWire != nil {
+		recoveryWire.readInvite(t, result.Request.Wire)
+	} else {
+		select {
+		case wire := <-written:
+			if !bytes.HasPrefix(wire, []byte("INVITE ")) {
+				t.Fatal("wrong SIP write")
+			}
+		case <-ctx.Done():
+			t.Fatal("INVITE not written")
 		}
-	case <-ctx.Done():
-		t.Fatal("INVITE not written")
 	}
 	store, _, _, err := engine.driver.Current()
 	if err != nil {
@@ -397,6 +422,10 @@ func testRedisNativeOpenUACCommand(t *testing.T, cancelLookup int) {
 	origin, err := selectedmessage.DecodeOpaque(originView.Records[owner.Origin])
 	if err != nil {
 		t.Fatal(err)
+	}
+	if recoveryWire != nil {
+		testRedisInviteSuccessRecovery(t, ctx, recoveryWire, inviteFault, decisionProxy, root, store, identity, origin)
+		return
 	}
 	if previousACK != nil {
 		testRedisPreviousACKCompletionBeforeResume(t, ctx, engine, ws, hello, flow, result, store, identity, origin, written, previousACK, cancelLookup == 11)

@@ -375,7 +375,7 @@ func (i *Ingress) routeWithin(ctx context.Context, flow *physicalFlow, message *
 func (i *Ingress) routeWithinParsed(ctx context.Context, flow *physicalFlow, message *pb.SipMessage, parsed sip.Message, rejectReply func(int, sip.Message, portable.Message), unavailableReply func(sip.Message, portable.Message), observation ...state.LocalDrainObservation) {
 	started := time.Now()
 	timing := IngressRouteTiming{Outcome: "route-unavailable", InitialBudgetMS: ingressRemainingMS(ctx)}
-	defer func() { i.reportRouteTiming(ctx, message, timing, started) }()
+	defer func() { i.reportRouteTiming(ctx, message, parsed, timing, started) }()
 	completionOnly := false
 	if len(observation) > 0 {
 		if !i.beginDrainRoute(flow, observation[0]) {
@@ -457,6 +457,7 @@ func (i *Ingress) routeWithinParsed(ctx context.Context, flow *physicalFlow, mes
 		timing.CompletionProbeMS = ingressElapsedMS(probeStarted)
 		if err != nil {
 			timing.Outcome = "completion-error"
+			timing.CompletionStage, timing.CompletionError = completionFailureDetails(err)
 			if errors.Is(err, rediscore.ErrCapacity) || errors.Is(err, state.ErrCapacity) {
 				i.admissionCounters.record(poolForMethod(message.GetMethod()), "context_capacity")
 			}

@@ -123,6 +123,7 @@ type redisReservationFaultProxy struct {
 	mu            sync.Mutex
 	conns         map[net.Conn]struct{}
 	beforeCommand func(redisFaultFrame) error
+	afterReply    func(redisFaultFrame, redisFaultFrame) error
 	target        *redisReservationFaultTarget
 	fired         bool
 	closed        bool
@@ -321,6 +322,14 @@ func (p *redisReservationFaultProxy) forward(client net.Conn) {
 				}
 				// Close without forwarding any part of this successful reply.
 				return
+			}
+			p.mu.Lock()
+			after := p.afterReply
+			p.mu.Unlock()
+			if after != nil {
+				if err := after(command, reply); err != nil {
+					return
+				}
 			}
 			if err := writeRedisFaultFrame(client, reply.raw); err != nil {
 				p.fail()

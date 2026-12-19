@@ -103,7 +103,8 @@ or SIP values.
 A summary of how one inbound SIP message was handled, written when handling
 failed or took at least 100 ms. Fields: `Event`, `Method` (a fixed SIP method
 name or `other`), `Outcome`, `CallIDHash` (SHA-256 of the trimmed Call-ID,
-omitted when invalid), `SipStatus` and timing fields such as
+omitted when invalid), `SipStatus` (the received status for an inbound response)
+and timing fields such as
 `CompletionProbeMS`, `RefusalMS`, `InitialBudgetMS`, `RemainingMS` and
 `TotalMS`.
 
@@ -113,7 +114,7 @@ omitted when invalid), `SipStatus` and timing fields such as
 | `native-completed` | Handled by sipbridge alone: an ACK, CANCEL, BYE, retransmission or response. |
 | `no-ready-peer` | No controller was ready; the request was refused. |
 | `decision-notification-error` | The request could not be offered to the controller and was refused. |
-| `completion-error` | Matching the message to existing state failed. |
+| `completion-error` | Native completion failed. `CompletionStage` identifies the worker binding, initial transaction lookup, or broader native completion path. `CompletionError` identifies a fixed error category. |
 | `draining` | Refused because the process is draining. |
 | `local-options`, `method-disabled`, `local-challenge`, `local-challenge-ack` | Answered locally: OPTIONS, a disabled method, or a local digest challenge and its ACK. |
 | `expired` | The message's handling deadline passed before it could be processed. |

@@ -175,7 +175,7 @@ func TestIngressRouteTimingOnlyReportsSanitizedScalars(t *testing.T) {
 			ingress := NewIngress(nil, nil, "", 1, IngressOptions{OnRouteTiming: func(summary IngressRouteTiming) { observed = summary }})
 			message := &pb.SipMessage{Method: "private-method-secret", Uri: "sip:private-address", Wire: []byte("private-wire"), Reason: "private-error",
 				Status: 900, Headers: []*pb.Header{{Name: "Call-ID", Value: callID}, {Name: "Authorization", Value: "private-credential"}}}
-			ingress.reportRouteTiming(context.Background(), message, IngressRouteTiming{Outcome: "locate-error"}, time.Now())
+			ingress.reportRouteTiming(context.Background(), message, nil, IngressRouteTiming{Outcome: "locate-error"}, time.Now())
 			wantHash := ""
 			if strings.Contains(callID, "Safe-Call") {
 				sum := sha256.Sum256([]byte("Safe-Call@Example"))

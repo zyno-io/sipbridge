@@ -119,17 +119,22 @@ func (e *redisNative) tryUACResponseCompletion(parent context.Context, flow *pb.
 	boundary := time.Now().Add(2 * time.Second)
 	deadline := minTime(deadlineOr(parent, boundary), boundary)
 	if !successfulInviteResponse(facts) {
-		return e.completeUACResponse(parent, flow, message, facts, selectors, deadline)
+		return e.completeUACResponse(parent, flow, message, facts, selectors, deadline, 0)
 	}
 	ctx, cancel := context.WithDeadline(parent, deadline)
 	defer cancel()
 	// Keep this frame in its existing ingress slot. This loop repeats only a
 	// failed pre-publication selection and shares the original deadline.
+	lookupTimeout := 500 * time.Millisecond
 	for delay := 100 * time.Millisecond; ; delay = min(2*delay, 400*time.Millisecond) {
-		handled, err := e.completeUACResponse(ctx, flow, message, facts, selectors, deadline)
+		handled, err := e.completeUACResponse(ctx, flow, message, facts, selectors, deadline, lookupTimeout)
 		var selection *uacResponseSelectionError
 		if !errors.As(err, &selection) || !transientUACResponseSelectionFailure(err) || ctx.Err() != nil {
 			return handled, err
+		}
+		if selection.stage == uacResponseLookupStage {
+			// A slow but responsive primary gets the remaining ingress budget.
+			lookupTimeout = 0
 		}
 		timer := time.NewTimer(delay)
 		select {
@@ -143,7 +148,7 @@ func (e *redisNative) tryUACResponseCompletion(parent context.Context, flow *pb.
 	}
 }
 
-func (e *redisNative) completeUACResponse(parent context.Context, flow *pb.FlowRef, message portable.Message, facts portable.MessageFacts, selectors []string, deadline time.Time) (bool, error) {
+func (e *redisNative) completeUACResponse(parent context.Context, flow *pb.FlowRef, message portable.Message, facts portable.MessageFacts, selectors []string, deadline time.Time, lookupTimeout time.Duration) (bool, error) {
 	ctx, cancel, store, err := e.operation(parent, deadline)
 	if err != nil {
 		return true, &uacResponseSelectionError{error: err, stage: "worker-binding"}
@@ -159,9 +164,9 @@ func (e *redisNative) completeUACResponse(parent context.Context, flow *pb.FlowR
 			}
 			readCtx := ctx
 			var cancelRead context.CancelFunc
-			if attempts == 0 && successfulInviteResponse(facts) {
+			if attempts == 0 && lookupTimeout > 0 {
 				// A lost read reply must leave time to retry within ingress's budget.
-				readCtx, cancelRead = context.WithTimeout(ctx, 500*time.Millisecond)
+				readCtx, cancelRead = context.WithTimeout(ctx, lookupTimeout)
 			}
 			selected, selectErr := store.LookupSelector(readCtx, ids[0], "r:context", "r:result-1")
 			if cancelRead != nil {
@@ -172,7 +177,7 @@ func (e *redisNative) completeUACResponse(parent context.Context, flow *pb.FlowR
 			}
 			if selectErr != nil {
 				if attempts == 0 {
-					return true, &uacResponseSelectionError{error: selectErr, stage: "transaction-lookup"}
+					return true, &uacResponseSelectionError{error: selectErr, stage: uacResponseLookupStage}
 				}
 				return true, selectErr
 			}

@@ -19,6 +19,8 @@ type uacResponseSelectionError struct {
 	stage string
 }
 
+const uacResponseLookupStage = "transaction-lookup"
+
 func (e *uacResponseSelectionError) Unwrap() error { return e.error }
 
 func successfulInviteResponse(facts portable.MessageFacts) bool {

@@ -291,13 +291,13 @@ Loading a selected message restores an operation-local immutable holder without 
 A received successful response to an outgoing INVITE can wait in its original
 ingress operation for transient loss of worker authority or failure of the
 initial read-only client-transaction selector lookup. Retry those pre-publication
-steps with 100 ms backoff, doubling up to 400 ms. Bound each initial lookup to
-500 ms within the original ingress deadline. Reacquire the worker binding for
-each retry and preserve the observed response and physical flow. Missing or
+steps with 100 ms backoff, doubling up to 400 ms. Bound the first lookup to
+500 ms within the original ingress deadline. After a transient lookup failure,
+later attempts use the remaining ingress budget. Reacquire the worker binding
+for each retry and preserve the observed response and physical flow. Missing or
 invalid native state and errors after successful selection follow ordinary
-completion rules. The retry owns no
-durable record and cannot retry an uncertain publication, create an ACK without
-native authority, or reset the transaction or physical-output deadline.
+completion rules. Native publication and ACK dispatch retain their existing
+authority, uncertainty rules and deadlines. The retained response is transient.
 
 The following boundaries apply to the selected call implementation. The pinned transaction and dialog reducers remain the protocol authority; these records and publications carry their actual obligations, not another call state machine.
 

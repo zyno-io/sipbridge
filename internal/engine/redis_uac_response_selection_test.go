@@ -25,12 +25,13 @@ type redisInviteSuccessFault string
 
 const (
 	lostSelectorReply redisInviteSuccessFault = "lost-selector-reply"
+	slowSelectorReply redisInviteSuccessFault = "slow-selector-reply"
 	selectorOutage    redisInviteSuccessFault = "selector-unavailable-until-deadline"
 	lostCommitReply   redisInviteSuccessFault = "lost-commit-reply"
 )
 
 func TestRedisInviteSuccessCompletionAfterTransientSelectionFailure(t *testing.T) {
-	for _, fault := range []redisInviteSuccessFault{lostSelectorReply, selectorOutage, lostCommitReply} {
+	for _, fault := range []redisInviteSuccessFault{lostSelectorReply, slowSelectorReply, selectorOutage, lostCommitReply} {
 		t.Run(string(fault), func(t *testing.T) { testRedisNativeOpenUACCommand(t, 0, fault) })
 	}
 }
@@ -90,10 +91,13 @@ func testRedisInviteSuccessRecovery(t *testing.T, ctx context.Context, wire *red
 	}
 	var lookups, droppedCommit atomic.Int32
 	retry := make(chan struct{})
+	isLookup := func(frame redisFaultFrame) bool {
+		args := frame.children
+		return len(args) >= 5 && string(args[2].scalar) == "2" && string(args[4].scalar) == root+"core:selectors"
+	}
 	proxy.mu.Lock()
 	proxy.beforeCommand = func(frame redisFaultFrame) error {
-		args := frame.children
-		if len(args) < 5 || string(args[2].scalar) != "2" || string(args[4].scalar) != root+"core:selectors" {
+		if !isLookup(frame) {
 			return nil
 		}
 		attempt := lookups.Add(1)
@@ -115,7 +119,23 @@ func testRedisInviteSuccessRecovery(t *testing.T, ctx context.Context, wire *red
 		}
 		return nil
 	}
-	if fault == lostCommitReply {
+	switch fault {
+	case slowSelectorReply:
+		proxy.afterReply = func(command, reply redisFaultFrame) error {
+			if !isLookup(command) || len(reply.children) == 0 || string(reply.children[0].scalar) != "OK" {
+				return nil
+			}
+			// Each real Redis result arrives later than the first read's 500 ms slice.
+			timer := time.NewTimer(650 * time.Millisecond)
+			defer timer.Stop()
+			select {
+			case <-timer.C:
+				return nil
+			case <-proxy.ctx.Done():
+				return proxy.ctx.Err()
+			}
+		}
+	case lostCommitReply:
 		proxy.afterReply = func(command, reply redisFaultFrame) error {
 			args := command.children
 			if len(args) < 5 || string(args[4].scalar) != root+"core:context:"+id.Context ||
@@ -152,7 +172,7 @@ func testRedisInviteSuccessRecovery(t *testing.T, ctx context.Context, wire *red
 			t.Fatalf("failed lookups did not stop at the original ingress deadline: %+v, %d attempts", route, lookups.Load())
 		}
 	} else {
-		if fault == lostSelectorReply && (route.Outcome != "native-completed" || lookups.Load() < 2) {
+		if (fault == lostSelectorReply || fault == slowSelectorReply) && (route.Outcome != "native-completed" || lookups.Load() < 2) {
 			t.Fatalf("the first TLS final was not recovered after the lookup stalled: %+v, %d attempts", route, lookups.Load())
 		}
 		if fault == lostCommitReply && (route.Outcome != "completion-error" || route.CompletionStage != "native-completion" || route.CompletionError != "publication-unknown" ||

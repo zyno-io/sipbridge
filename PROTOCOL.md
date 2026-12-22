@@ -647,7 +647,12 @@ The current `sip.v1` family carries actual `udp`/`tcp`/`tls` on FlowRef and nati
 transport on snapshots. OpenUac carries an authorized registered binding or explicit
 URI/proxy/network target with an opaque credential reference. Credentials are
 resolved transiently through the original controller.
-Proxy selects next hop without replacing request URI. All output remains committed
+Proxy selects next hop without replacing request URI. An explicit TLS proxy with a
+literal IP may carry a control-only `tls-server-name` URI parameter. The socket
+connects to that IP and the standard TLS certificate verifier uses the supplied DNS
+name. The parameter is rejected on a non-TLS connection, on a non-proxy target,
+or on a proxy without a literal IP. It does not change the SIP request URI.
+All output remains committed
 native effects; no UA can dial around physical admission. Empty/INVITE OpenUac creates
 a call; OPTIONS/MESSAGE/NOTIFY return standalone transaction results and retire.
 

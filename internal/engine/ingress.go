@@ -1093,6 +1093,42 @@ func (i *Ingress) ServeUDP(ctx context.Context, conn net.PacketConn) error {
 	}
 }
 
+// outboundNetworkPeer keeps certificate verification independent of the selected socket address.
+func outboundNetworkPeer(uri sip.Uri, network string, isProxy bool) (host string, tlsName string, err error) {
+	host = uri.Host
+	if address := strings.Trim(host, "[]"); net.ParseIP(address) != nil {
+		host = address
+	}
+	name, explicit := uri.UriParams.Get("tls-server-name")
+	if !explicit {
+		return host, host, nil
+	}
+	if network != "tls" || !isProxy || net.ParseIP(host) == nil {
+		return "", "", errors.New("TLS server name requires a TLS proxy with a literal IP")
+	}
+	if !validTLSServerName(name) {
+		return "", "", errors.New("invalid proxy TLS server name")
+	}
+	return host, name, nil
+}
+
+func validTLSServerName(name string) bool {
+	if len(name) > 253 || net.ParseIP(name) != nil {
+		return false
+	}
+	for _, label := range strings.Split(strings.TrimSuffix(name, "."), ".") {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // OpenNetwork accepts only a target selected by the authenticated Controller owner.
 // Subsequent writes still name the minted flow and require Controller acknowledgement.
 func (i *Ingress) OpenNetwork(ctx context.Context, called string, target *pb.NetworkTarget) (*pb.FlowRef, error) {
@@ -1115,6 +1151,10 @@ func (i *Ingress) OpenNetwork(ctx context.Context, called string, target *pb.Net
 	if err := sip.ParseUri(next, &uri); err != nil || uri.Host == "" {
 		return nil, errors.New("invalid network target")
 	}
+	targetHost, serverName, err := outboundNetworkPeer(uri, network, target.Proxy != "")
+	if err != nil {
+		return nil, err
+	}
 	port := uri.Port
 	if port == 0 {
 		port = 5060
@@ -1122,7 +1162,7 @@ func (i *Ingress) OpenNetwork(ctx context.Context, called string, target *pb.Net
 			port = 5061
 		}
 	}
-	address := net.JoinHostPort(uri.Host, strconv.Itoa(port))
+	address := net.JoinHostPort(targetHost, strconv.Itoa(port))
 	if network == "udp" {
 		remote, err := net.ResolveUDPAddr("udp", address)
 		if err != nil {
@@ -1152,7 +1192,7 @@ func (i *Ingress) OpenNetwork(ctx context.Context, called string, target *pb.Net
 		return nil, err
 	}
 	if network == "tls" {
-		secure := tls.Client(conn, &tls.Config{MinVersion: tls.VersionTLS12, ServerName: uri.Host})
+		secure := tls.Client(conn, &tls.Config{MinVersion: tls.VersionTLS12, ServerName: serverName})
 		if err := secure.HandshakeContext(ctx); err != nil {
 			conn.Close()
 			<-i.slots
